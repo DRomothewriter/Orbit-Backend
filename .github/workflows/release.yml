@@ -287,13 +287,10 @@ jobs:
             --document-name "AWS-RunShellScript" \
             --comment "$COMMENT" \
             --parameters "commands=[
-              \"set -e\",
+              \"set -eu\",
+              \"export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:\${PATH:-}\",
               \"cd /opt/orbit\",
-              \"aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR_REGISTRY\",
-              \"docker compose -f docker-compose.prod.yml pull backend\",
-              \"docker compose -f docker-compose.prod.yml up -d --remove-orphans backend\",
-              \"docker compose -f docker-compose.prod.yml ps\",
-              \"docker image prune -f\"
+              \"if [ -x /opt/orbit/scripts/deploy-backend.sh ]; then AWS_REGION='$AWS_REGION' ECR_REGISTRY='$ECR_REGISTRY' bash /opt/orbit/scripts/deploy-backend.sh; else aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $ECR_REGISTRY && docker compose -f docker-compose.prod.yml pull backend && if [ ! -f /opt/orbit/certbot/conf/live/api.orbit.diego-romo-dev.com/fullchain.pem ] && [ -f /opt/orbit/scripts/init-ssl.sh ]; then sed -i 's/exec nginx nginx/exec -T nginx nginx/g' /opt/orbit/scripts/init-ssl.sh && chmod +x /opt/orbit/scripts/init-ssl.sh && bash /opt/orbit/scripts/init-ssl.sh; fi && docker compose -f docker-compose.prod.yml up -d --remove-orphans && (docker compose -f docker-compose.prod.yml exec -T nginx nginx -s reload || true) && HEALTH_OK=false && for i in 1 2 3 4 5 6 7 8 9 10 11 12; do if curl -fsS --max-time 5 https://api.orbit.diego-romo-dev.com/health >/dev/null 2>&1; then HEALTH_OK=true; break; fi; sleep 5; done && docker compose -f docker-compose.prod.yml ps && [ \\\"\$HEALTH_OK\\\" = \\\"true\\\" ] && docker image prune -f; fi\"
             ]" \
             --query "Command.CommandId" \
             --output text)
@@ -301,17 +298,24 @@ jobs:
           echo "SSM Command dispatched successfully. Command ID: $COMMAND_ID"
           echo "Waiting for command execution to complete on EC2..."
 
-          aws ssm wait command-executed \
-            --region "$AWS_REGION" \
-            --command-id "$COMMAND_ID" \
-            --instance-id "$INSTANCE_ID" || true
-
-          STATUS=$(aws ssm get-command-invocation \
-            --region "$AWS_REGION" \
-            --command-id "$COMMAND_ID" \
-            --instance-id "$INSTANCE_ID" \
-            --query "Status" \
-            --output text)
+          STATUS="Pending"
+          for i in $(seq 1 60); do
+            STATUS=$(aws ssm get-command-invocation \
+              --region "$AWS_REGION" \
+              --command-id "$COMMAND_ID" \
+              --instance-id "$INSTANCE_ID" \
+              --query "Status" \
+              --output text 2>/dev/null || echo "Pending")
+            case "$STATUS" in
+              Pending|InProgress|Delayed)
+                echo "Waiting for SSM command (${i}/60, status=${STATUS})..."
+                sleep 10
+                ;;
+              *)
+                break
+                ;;
+            esac
+          done
 
           echo "Deployment Status: $STATUS"
 
