@@ -554,17 +554,17 @@ export const editGroupImg = async (req: Request, res: Response) => {
 		return res.status(Status.BAD_REQUEST).json({ error: 'No image uploaded' });
 	}
 	try {
-		const imageUrl = resolveUploadedFileUrl(req, file);
-		const imageKey = resolveUploadedFileKey(file);
-		const pastGroup = await Group.findByIdAndUpdate(
-			safeGroupId,
-			{ groupImgUrl: imageUrl, groupImgKey: imageKey },
-			{ new: false }
-		).select('+groupImgKey');
-		if (!pastGroup)
+		const imageUrl = String(resolveUploadedFileUrl(req, file));
+		const imageKey = String(resolveUploadedFileKey(file));
+		const group = await Group.findById(safeGroupId).select('+groupImgKey');
+		if (!group)
 			return res.status(Status.NOT_FOUND).json({ message: 'Group not found' });
-		if (pastGroup.groupImgKey) {
-			await deleteImageFromS3(pastGroup.groupImgKey).catch((err) =>
+		const previousKey = group.groupImgKey;
+		group.groupImgUrl = imageUrl;
+		group.groupImgKey = imageKey;
+		await group.save();
+		if (previousKey) {
+			await deleteImageFromS3(previousKey).catch((err) =>
 				console.error('Error deleting old group image:', err)
 			);
 		}

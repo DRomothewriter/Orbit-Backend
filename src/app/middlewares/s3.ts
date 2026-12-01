@@ -107,11 +107,12 @@ export const resolveUploadedFileUrl = (
 	file: Express.Multer.File | Express.MulterS3.File
 ): string => {
 	const s3File = file as Express.MulterS3.File;
-	if (s3File.location) {
+	if (typeof s3File.location === 'string' && s3File.location.length > 0) {
 		return s3File.location;
 	}
 	const host = req.get('host') || `localhost:${process.env.PORT || 3000}`;
-	return `${req.protocol}://${host}/uploads/${encodeURIComponent(file.filename)}`;
+	const filename = typeof file.filename === 'string' ? file.filename : '';
+	return `${req.protocol}://${host}/uploads/${encodeURIComponent(filename)}`;
 };
 
 export const extractS3Key = (urlOrKey: string): string | null => {
@@ -141,10 +142,10 @@ export const resolveUploadedFileKey = (
 	file: Express.Multer.File | Express.MulterS3.File
 ): string => {
 	const s3File = file as Express.MulterS3.File;
-	if (s3File.key) {
+	if (typeof s3File.key === 'string' && s3File.key.length > 0) {
 		return s3File.key;
 	}
-	return file.filename;
+	return typeof file.filename === 'string' ? file.filename : '';
 };
 
 export const deleteImageFromS3 = async (storedKey: string) => {

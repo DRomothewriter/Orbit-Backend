@@ -360,15 +360,18 @@ export const editProfileImg = async (req: Request, res: Response) => {
 		return res.status(Status.BAD_REQUEST).json({ error: 'No image uploaded' });
 	}
 	try {
-		const imageUrl = resolveUploadedFileUrl(req, file);
-		const imageKey = resolveUploadedFileKey(file);
-		const pastUser = await User.findByIdAndUpdate(
-			safeUserId,
-			{ profileImgUrl: imageUrl, profileImgKey: imageKey },
-			{ new: false }
-		).select('+profileImgKey');
-		if (pastUser?.profileImgKey) {
-			await deleteImageFromS3(pastUser.profileImgKey).catch((err) =>
+		const imageUrl = String(resolveUploadedFileUrl(req, file));
+		const imageKey = String(resolveUploadedFileKey(file));
+		const user = await User.findById(safeUserId).select('+profileImgKey');
+		if (!user) {
+			return res.status(Status.NOT_FOUND).json({ message: 'User not found' });
+		}
+		const previousKey = user.profileImgKey;
+		user.profileImgUrl = imageUrl;
+		user.profileImgKey = imageKey;
+		await user.save();
+		if (previousKey) {
+			await deleteImageFromS3(previousKey).catch((err) =>
 				console.error('Error deleting previous profile image from S3:', err)
 			);
 		}
