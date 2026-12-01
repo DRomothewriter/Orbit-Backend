@@ -7,7 +7,7 @@ const groupSchema = new Schema(
 		},
 		topic: {
 			type: SchemaTypes.String,
-			require: true,
+			required: true,
 		},
 		description: {
 			type: SchemaTypes.String
@@ -22,6 +22,10 @@ const groupSchema = new Schema(
 		}],
 		groupImgUrl: {
 			type: SchemaTypes.String,
+		},
+		groupImgKey: {
+			type: SchemaTypes.String,
+			select: false,
 		},
 	},
 	{ timestamps: true }

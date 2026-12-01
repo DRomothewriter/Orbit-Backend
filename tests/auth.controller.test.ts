@@ -47,7 +47,7 @@ jest.mock('../src/app/middlewares/mail', () => ({
   generateResetToken: jest.fn()
 }));
 
-import { login, signup } from '../src/app/auth/auth.controller';
+import { login, signup, verifyEmailByLink } from '../src/app/auth/auth.controller';
 import { sendAuthEmail, generateVerificationCode } from '../src/app/middlewares/mail';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
@@ -64,11 +64,13 @@ describe('Auth Controller', () => {
 
   beforeEach(() => {
     mockReq = {
-      body: {}
+      body: {},
+      query: {}
     };
     mockRes = {
       status: jest.fn().mockReturnThis(),
-      json: jest.fn().mockReturnThis()
+      json: jest.fn().mockReturnThis(),
+      redirect: jest.fn()
     };
     
     jest.clearAllMocks();
@@ -135,7 +137,7 @@ describe('Auth Controller', () => {
     });
 
     it('should handle database errors', async () => {
-      mockFindOne.mockRejectedValue(new Error('Database connection failed'));
+      mockFindOne.mockRejectedValueOnce(new Error('Database connection failed'));
 
       await signup(mockReq, mockRes);
 
@@ -192,11 +194,53 @@ describe('Auth Controller', () => {
     });
 
     it('should handle database errors', async () => {
-      mockFindOne.mockRejectedValue(new Error('Database error'));
+      mockFindOne.mockReturnValueOnce({
+        select: jest.fn().mockRejectedValue(new Error('Database error')),
+      });
 
       await login(mockReq, mockRes);
 
       expect(mockRes.status).toHaveBeenCalledWith(500);
+    });
+  });
+
+  describe('verifyEmailByLink', () => {
+    it('should return 400 and not query User.findOne when email or code is not a string', async () => {
+      mockReq.query = { email: ['test@example.com'], code: { $ne: '' } };
+
+      await verifyEmailByLink(mockReq, mockRes);
+
+      expect(mockFindOne).not.toHaveBeenCalled();
+      expect(mockRes.status).toHaveBeenCalledWith(400);
+      expect(mockRes.json).toHaveBeenCalledWith({ error: 'Email y código son requeridos' });
+    });
+
+    it('should return 400 when email or code is missing', async () => {
+      mockReq.query = { email: 'test@example.com' };
+
+      await verifyEmailByLink(mockReq, mockRes);
+
+      expect(mockFindOne).not.toHaveBeenCalled();
+      expect(mockRes.status).toHaveBeenCalledWith(400);
+    });
+
+    it('should verify user and redirect when email and code are valid strings', async () => {
+      mockReq.query = { email: 'test@example.com', code: '123456' };
+      const userDoc = {
+        ...mockUser,
+        isVerified: false,
+        verificationCode: '123456',
+        save: jest.fn().mockResolvedValue(true)
+      };
+      mockFindOne.mockResolvedValue(userDoc);
+
+      await verifyEmailByLink(mockReq, mockRes);
+
+      expect(mockFindOne).toHaveBeenCalledWith({ email: 'test@example.com', verificationCode: '123456' });
+      expect(userDoc.isVerified).toBe(true);
+      expect(userDoc.verificationCode).toBeUndefined();
+      expect(userDoc.save).toHaveBeenCalled();
+      expect(mockRes.redirect).toHaveBeenCalledWith(expect.stringContaining('/login?verified=true'));
     });
   });
 });

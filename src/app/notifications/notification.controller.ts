@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import Notification from './notification.model';
 import Status from '../interfaces/Status';
 import { Request, Response } from 'express';
@@ -28,10 +29,6 @@ export const getUnseen = async (req: Request, res: Response) => {
 			receiverId: userId,
 			seen: false,
 		});
-		if (myUnseenNotifications.length === 0)
-			return res
-				.status(Status.SUCCESS)
-				.json({ message: "You've seen all your notifications" });
 		return res.status(Status.SUCCESS).json(myUnseenNotifications);
 	} catch (e) {
 		return res
@@ -44,10 +41,7 @@ export const getAllMyNotifications = async (req: Request, res: Response) => {
 	const userId = req.user.id;
 	try {
 		const myNotifications = await Notification.find({ receiverId: userId });
-		if (myNotifications.length === 0)
-			return res
-				.status(Status.SUCCESS)
-				.json({ message: "You don't have notifications" });
+		return res.status(Status.SUCCESS).json(myNotifications);
 	} catch (e) {
 		return res
 			.status(Status.INTERNAL_ERROR)
@@ -56,26 +50,44 @@ export const getAllMyNotifications = async (req: Request, res: Response) => {
 };
 
 export const updateToSeen = async (req: Request, res: Response) => {
-	const { notificationIds } = req.body;
+	const userId = req.user.id;
+	const ids = req.body.notificationsIds ?? req.body.notificationIds;
+	if (!Array.isArray(ids) || ids.length === 0) {
+		return res.status(Status.SUCCESS).json({ modifiedCount: 0 });
+	}
+	if (ids.some((id) => typeof id !== 'string' || !mongoose.isValidObjectId(id))) {
+		return res
+			.status(Status.BAD_REQUEST)
+			.json({ error: 'Invalid notification ID(s)' });
+	}
 	try {
 		const notifications = await Notification.updateMany(
-			{_id: { $in: notificationIds }}
-			,{$set: {seen:true}}
+			{ _id: { $in: ids }, receiverId: userId },
+			{ $set: { seen: true } }
 		);
 		return res.status(Status.SUCCESS).json(notifications);
 	} catch (e) {
-		return res
-			.status(Status.INTERNAL_ERROR)
-			.json({ error: 'Server error' + e });
+		console.error(
+			'Error in updateToSeen:',
+			e instanceof Error ? e.message : 'Unknown error'
+		);
+		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error' });
 	}
 };
 
 export const deleteNotification = async (req: Request, res: Response) => {
 	const notificationId = req.params.notificationId;
+	const userId = req.user.id;
+	if (typeof notificationId !== 'string' || !mongoose.isValidObjectId(notificationId)) {
+		return res
+			.status(Status.BAD_REQUEST)
+			.json({ error: 'Valid notificationId is required' });
+	}
 	try {
-		const deletedNotification = await Notification.findByIdAndDelete(
-			notificationId
-		);
+		const deletedNotification = await Notification.findOneAndDelete({
+			_id: String(notificationId),
+			receiverId: userId,
+		});
 		if (!deletedNotification)
 			return res
 				.status(Status.NOT_FOUND)
@@ -84,8 +96,10 @@ export const deleteNotification = async (req: Request, res: Response) => {
 			.status(Status.SUCCESS)
 			.json({ deletedNotification: deletedNotification });
 	} catch (e) {
-		return res
-			.status(Status.INTERNAL_ERROR)
-			.json({ error: 'Server error' + e });
+		console.error(
+			'Error in deleteNotification:',
+			e instanceof Error ? e.message : 'Unknown error'
+		);
+		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error' });
 	}
 };
