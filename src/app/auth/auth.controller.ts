@@ -232,7 +232,7 @@ export const resetPassword = async (req: Request, res: Response) => {
 export const verifyEmailByLink = async (req: Request, res: Response) => {
 	const { email, code } = req.query;
 
-	if (!email || !code) {
+	if (typeof email !== 'string' || typeof code !== 'string' || !email || !code) {
 		return res
 			.status(Status.BAD_REQUEST)
 			.json({ error: 'Email y código son requeridos' });
