@@ -108,6 +108,7 @@ describe('Group Cards - lastMessage, unreadCount & DM avatar', () => {
 	});
 
 	it('getGroupMessages should update GroupMember.lastReadAt for the requesting user', async () => {
+		const validGroupId = '507f1f77bcf86cd799439011';
 		const leanChain = {
 			sort: jest.fn().mockReturnThis(),
 			skip: jest.fn().mockReturnThis(),
@@ -119,7 +120,7 @@ describe('Group Cards - lastMessage, unreadCount & DM avatar', () => {
 
 		const req = {
 			user: { id: 'user-1' },
-			params: { groupId: 'group-1' },
+			params: { groupId: validGroupId },
 			query: {},
 		} as unknown as Request;
 		const res = createMockRes();
@@ -127,28 +128,29 @@ describe('Group Cards - lastMessage, unreadCount & DM avatar', () => {
 		await getGroupMessages(req, res);
 
 		expect(mockGroupMemberFindOneAndUpdate).toHaveBeenCalledWith(
-			{ groupId: 'group-1', userId: 'user-1' },
+			{ groupId: validGroupId, userId: 'user-1' },
 			{ lastReadAt: expect.any(Date) }
 		);
 		expect(res.status).toHaveBeenCalledWith(200);
 	});
 
 	it('markGroupAsRead should update GroupMember.lastReadAt and return 200', async () => {
+		const validGroupId = '507f1f77bcf86cd799439011';
 		mockGroupMemberFindOneAndUpdate.mockResolvedValue({
-			groupId: 'group-1',
+			groupId: validGroupId,
 			userId: 'user-1',
 		});
 
 		const req = {
 			user: { id: 'user-1' },
-			params: { groupId: 'group-1' },
+			params: { groupId: validGroupId },
 		} as unknown as Request;
 		const res = createMockRes();
 
 		await markGroupAsRead(req, res);
 
 		expect(mockGroupMemberFindOneAndUpdate).toHaveBeenCalledWith(
-			{ groupId: 'group-1', userId: 'user-1' },
+			{ groupId: validGroupId, userId: 'user-1' },
 			{ lastReadAt: expect.any(Date) },
 			{ new: true }
 		);
@@ -202,6 +204,7 @@ describe('Group Cards - lastMessage, unreadCount & DM avatar', () => {
 				groupImgUrl: '',
 				lastMessage: {
 					_id: 'm1',
+					groupId: 'g-older',
 					text: 'Mensaje viejo',
 					createdAt: new Date('2026-11-26T11:00:00.000Z'),
 				},
@@ -213,6 +216,7 @@ describe('Group Cards - lastMessage, unreadCount & DM avatar', () => {
 				groupImgUrl: 'https://cdn.orbit/team.png',
 				lastMessage: {
 					_id: 'm2',
+					groupId: 'g-newer',
 					text: 'Mensaje reciente',
 					createdAt: new Date('2026-11-26T14:00:00.000Z'),
 				},
@@ -226,19 +230,13 @@ describe('Group Cards - lastMessage, unreadCount & DM avatar', () => {
 			}),
 		});
 
-		const unreadTs = new Date('2026-11-26T12:00:00.000Z');
 		mockMessageAggregate.mockResolvedValueOnce([
-			{
-				_id: 'g-older',
-				latestMessage: null,
-				otherCreatedAts: [unreadTs, unreadTs],
-			},
-			{
-				_id: 'g-newer',
-				latestMessage: null,
-				otherCreatedAts: [unreadTs, unreadTs, unreadTs, unreadTs, unreadTs],
-			},
+			{ _id: 'g-older', latestMessage: null },
+			{ _id: 'g-newer', latestMessage: null },
 		]);
+		mockMessageCountDocuments
+			.mockResolvedValueOnce(2)
+			.mockResolvedValueOnce(5);
 
 		const req = { user: { id: 'user-1' } } as unknown as Request;
 		const res = createMockRes();

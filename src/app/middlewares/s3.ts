@@ -39,7 +39,8 @@ const s3 = new S3Client({
 });
 
 const sanitizeFileName = (originalName: string): string => {
-	const normalized = originalName.normalize('NFC').replace(/[^\x00-\x7F]/g, '_');
+	const baseName = path.basename(originalName);
+	const normalized = baseName.normalize('NFC').replace(/[^\x00-\x7F]/g, '_');
 	return `${crypto.randomUUID()}_${normalized}`;
 };
 
@@ -97,7 +98,7 @@ export const uploadS3 = multer({
 	storage: isS3Configured() ? s3Storage : localDiskStorage,
 	fileFilter: fileFilter,
 	limits: {
-		fileSize: 10 * 1024 * 1024, // 10 MB
+		fileSize: 8 * 1024 * 1024, // 8 MB
 	},
 });
 
@@ -120,9 +121,13 @@ export const extractS3Key = (urlOrKey: string): string | null => {
 	}
 	try {
 		const parsed = new URL(urlOrKey);
+		const host = parsed.hostname.toLowerCase();
+		const normalizedBucket = bucketName.toLowerCase();
 		const isS3Host =
-			parsed.hostname.includes('amazonaws.com') ||
-			parsed.hostname.includes(bucketName);
+			host === 'amazonaws.com' ||
+			host.endsWith('.amazonaws.com') ||
+			host === normalizedBucket ||
+			host.startsWith(`${normalizedBucket}.`);
 		if (!isS3Host) {
 			return null;
 		}
@@ -143,13 +148,19 @@ export const resolveUploadedFileKey = (
 };
 
 export const deleteImageFromS3 = async (storedKey: string) => {
-	if (!storedKey) return;
+	if (typeof storedKey !== 'string' || !storedKey) return;
 	if (!isS3Configured()) {
+		if (storedKey.includes('/') || storedKey.includes('\\') || storedKey.includes('..')) {
+			return;
+		}
 		const safeName = path.basename(storedKey);
 		if (!safeName || safeName !== storedKey) return;
-		const filePath = path.join(localUploadsDir, safeName);
-		if (fs.existsSync(filePath)) {
-			fs.unlinkSync(filePath);
+		const resolvedPath = path.resolve(localUploadsDir, safeName);
+		if (!resolvedPath.startsWith(`${localUploadsDir}${path.sep}`)) {
+			return;
+		}
+		if (fs.existsSync(resolvedPath)) {
+			fs.unlinkSync(resolvedPath);
 		}
 		return;
 	}

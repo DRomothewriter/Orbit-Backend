@@ -26,13 +26,13 @@ const groupMemberSchema = new Schema(
 		},
 		lastReadAt: {
 			type: SchemaTypes.Date,
-			default: Date.now,
 		},
 	},
 	{ timestamps: true }
 );
 if (typeof groupMemberSchema.index === 'function') {
 	groupMemberSchema.index({ userId: 1, groupId: 1 }, { unique: true });
+	groupMemberSchema.index({ groupId: 1 });
 }
 
 const GroupMember = model<IGroupMember>('GroupMember', groupMemberSchema);

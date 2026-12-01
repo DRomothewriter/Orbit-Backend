@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import User from './user.model';
 import Friendship from './friendship.model';
 import { Request, Response } from 'express';
@@ -117,23 +118,32 @@ export const sendFriendRequest = async (req: Request, res: Response) => {
 	const userId = req.user.id;
 	const { friendId } = req.body;
 	const io = req.app.get('io');
-	if (!friendId || friendId.toString() === userId.toString()) {
+	if (
+		typeof friendId !== 'string' ||
+		!mongoose.isValidObjectId(friendId) ||
+		friendId.toString() === userId.toString()
+	) {
 		return res
 			.status(Status.BAD_REQUEST)
 			.json({ error: 'No puedes enviarte solicitud a ti mismo' });
 	}
+	const safeFriendId = String(friendId);
 	try {
 		const exists = await Friendship.findOne({
 			$or: [
-				{ userId, friendId },
-				{ userId: friendId, friendId: userId },
+				{ userId, friendId: safeFriendId },
+				{ userId: safeFriendId, friendId: userId },
 			],
 		});
 		if (exists)
 			return res
 				.status(Status.CONFLICT)
 				.json({ error: 'Solicitud ya enviada' });
-		const friendship = new Friendship({ userId, friendId, status: 'pending' });
+		const friendship = new Friendship({
+			userId,
+			friendId: safeFriendId,
+			status: 'pending',
+		});
 		await friendship.save();
 		const sender = await User.findById(userId).select('_id username profileImgUrl email');
 		const friendshipWUser = {
@@ -141,7 +151,7 @@ export const sendFriendRequest = async (req: Request, res: Response) => {
 			userId: sender || req.user,
 		};
 		//notification
-		await notifyUser(friendId, NotificationType.FRIEND_REQUEST, friendshipWUser, io).catch(
+		await notifyUser(safeFriendId as any, NotificationType.FRIEND_REQUEST, friendshipWUser, io).catch(
 			(err) => console.error('Error notifying friend request:', err)
 		);
 
@@ -155,8 +165,13 @@ export const acceptFriendRequest = async (req: Request, res: Response) => {
 	const userId = req.user.id;
 	const { friendshipId } = req.body;
 	const io = req.app.get('io');
+	if (typeof friendshipId !== 'string' || !mongoose.isValidObjectId(friendshipId)) {
+		return res
+			.status(Status.BAD_REQUEST)
+			.json({ error: 'Valid friendshipId is required' });
+	}
 	try {
-		const existing = await Friendship.findById(friendshipId);
+		const existing = await Friendship.findById(String(friendshipId));
 		if (!existing)
 			return res.status(Status.NOT_FOUND).json({ error: 'Request not found' });
 		if (existing.friendId.toString() !== userId.toString()) {
@@ -171,18 +186,23 @@ export const acceptFriendRequest = async (req: Request, res: Response) => {
 			await existing.save();
 		}
 
+		const requesterId = String(existing.userId);
 		let reverseFriendship = await Friendship.findOne({
 			userId: userId,
-			friendId: existing.userId,
+			friendId: requesterId,
 		});
 		if (!reverseFriendship) {
 			reverseFriendship = new Friendship({
 				userId: userId,
-				friendId: existing.userId,
+				friendId: requesterId,
 				status: 'accepted',
 			});
 			await reverseFriendship.save();
-		} else {
+		} else if (
+			reverseFriendship.status !== 'blocked' &&
+			reverseFriendship.status !== 'muted' &&
+			reverseFriendship.status !== 'accepted'
+		) {
 			reverseFriendship.status = 'accepted';
 			await reverseFriendship.save();
 		}

@@ -110,9 +110,7 @@ describe('PR #77 Review Fixes (TDD)', () => {
 	});
 
 	describe('isGroupMember & createMessage groupId consistency (Thread 13)', () => {
-		it('isGroupMember should prioritize body.message.groupId over body.groupId just like createMessage', async () => {
-			mockGroupMemberFindOne.mockResolvedValue(null);
-
+		it('isGroupMember should reject conflicting body.groupId and body.message.groupId with 400', async () => {
 			const ownGroupId = '507f1f77bcf86cd799439011';
 			const foreignGroupId = '507f1f77bcf86cd799439012';
 			const userId = '507f1f77bcf86cd799439013';
@@ -132,10 +130,9 @@ describe('PR #77 Review Fixes (TDD)', () => {
 			const next = jest.fn() as NextFunction;
 
 			await isGroupMember(req, res, next);
-			expect(mockGroupMemberFindOne).toHaveBeenCalledWith({
-				userId,
-				groupId: foreignGroupId,
-			});
+			expect(res.status).toHaveBeenCalledWith(400);
+			expect(mockGroupMemberFindOne).not.toHaveBeenCalled();
+			expect(next).not.toHaveBeenCalled();
 		});
 	});
 

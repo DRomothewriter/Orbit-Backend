@@ -34,7 +34,10 @@ export const isCommunityAdmin = async (
 
     return next();
   } catch (error) {
-    console.error('Error in isCommunityAdmin:', error);
+    console.error(
+      'Error in isCommunityAdmin:',
+      error instanceof Error ? error.message : 'Unknown error'
+    );
     return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error' });
   }
 };
