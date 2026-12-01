@@ -392,5 +392,7 @@ describe('DevSecOps Release & Deployment Workflow (.github/workflows/release.yml
     expect(scripts).toContain('init-ssl.sh');
     expect(scripts).toContain('docker compose -f docker-compose.prod.yml up -d --remove-orphans');
     expect(scripts).toContain('https://api.orbit.diego-romo-dev.com/health');
+    expect(scripts).not.toContain('aws ssm wait command-executed');
+    expect(scripts).toContain('Pending|InProgress|Delayed');
   });
 });
