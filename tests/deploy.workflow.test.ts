@@ -379,4 +379,18 @@ describe('DevSecOps Release & Deployment Workflow (.github/workflows/release.yml
       actualFs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  test('deploy-production brings up full stack (backend, nginx, certbot), bootstraps TLS if missing, and verifies public /health endpoint', () => {
+    const { parsed } = loadReleaseWorkflow();
+    const deployJob = parsed.jobs?.['deploy-production'];
+    expect(deployJob).toBeDefined();
+
+    const scripts = collectJobScripts(deployJob);
+
+    expect(scripts).not.toMatch(/docker compose -f docker-compose\.prod\.yml up -d --remove-orphans backend\b/);
+    expect(scripts).toContain('deploy-backend.sh');
+    expect(scripts).toContain('init-ssl.sh');
+    expect(scripts).toContain('docker compose -f docker-compose.prod.yml up -d --remove-orphans');
+    expect(scripts).toContain('https://api.orbit.diego-romo-dev.com/health');
+  });
 });
