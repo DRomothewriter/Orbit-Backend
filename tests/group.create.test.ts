@@ -55,6 +55,7 @@ jest.mock('../src/app/notifications/notification.service', () => ({
 jest.mock('../src/app/middlewares/s3', () => ({
 	deleteImageFromS3: jest.fn().mockResolvedValue(undefined),
 	resolveUploadedFileUrl: jest.fn(),
+	resolveUploadedFileKey: jest.fn(),
 }));
 
 jest.mock('../src/socket', () => ({
@@ -77,12 +78,14 @@ describe('createGroup - duplicate DM notice & member notifications', () => {
 	});
 
 	it('should return 409 CONFLICT with DUPLICATE_DIRECT_CHAT and existingGroup when DM already exists', async () => {
+		const user1Id = '507f1f77bcf86cd799439011';
+		const user2Id = '507f1f77bcf86cd799439012';
 		mockGroupMemberFind
-			.mockResolvedValueOnce([{ groupId: 'existing-dm-1', userId: 'user-1' }]) // currentUserMemberships
-			.mockResolvedValueOnce([{ groupId: 'existing-dm-1', userId: 'user-2' }]) // friendMemberships
+			.mockResolvedValueOnce([{ groupId: 'existing-dm-1', userId: user1Id }]) // currentUserMemberships
+			.mockResolvedValueOnce([{ groupId: 'existing-dm-1', userId: user2Id }]) // friendMemberships
 			.mockResolvedValueOnce([
-				{ groupId: 'existing-dm-1', userId: 'user-1' },
-				{ groupId: 'existing-dm-1', userId: 'user-2' },
+				{ groupId: 'existing-dm-1', userId: user1Id },
+				{ groupId: 'existing-dm-1', userId: user2Id },
 			]); // members of candidate group
 
 		mockGroupFindOne.mockResolvedValue({
@@ -92,9 +95,9 @@ describe('createGroup - duplicate DM notice & member notifications', () => {
 		});
 
 		const req = {
-			user: { id: 'user-1' },
+			user: { id: user1Id },
 			body: {
-				initialMembersIds: ['user-2'],
+				initialMembersIds: [user2Id],
 				group: { topic: 'DM duplicado' },
 			},
 			app: { get: jest.fn().mockReturnValue(null) },
@@ -118,15 +121,18 @@ describe('createGroup - duplicate DM notice & member notifications', () => {
 	});
 
 	it('should notify all added members (excluding creator) with isDirect in payload', async () => {
+		const user1Id = '507f1f77bcf86cd799439011';
+		const user2Id = '507f1f77bcf86cd799439012';
+		const user3Id = '507f1f77bcf86cd799439013';
 		mockGroupSave.mockResolvedValue(true);
 		mockGroupMemberFindOne.mockResolvedValue(null);
 		mockGroupMemberSave.mockResolvedValue(true);
 
 		const ioMock = { sockets: { sockets: new Map() } };
 		const req = {
-			user: { id: 'user-1' },
+			user: { id: user1Id },
 			body: {
-				initialMembersIds: ['user-1', 'user-2', 'user-3'],
+				initialMembersIds: [user1Id, user2Id, user3Id],
 				group: { topic: 'Equipo Orbit' },
 			},
 			app: { get: jest.fn().mockReturnValue(ioMock) },
@@ -140,7 +146,7 @@ describe('createGroup - duplicate DM notice & member notifications', () => {
 		expect(res.status).toHaveBeenCalledWith(201);
 		expect(mockNotifyUser).toHaveBeenCalledTimes(2);
 		expect(mockNotifyUser).toHaveBeenCalledWith(
-			'user-2',
+			user2Id,
 			NotificationType.ADDED_TO_GROUP,
 			expect.objectContaining({
 				_id: 'group-new-1',
@@ -150,7 +156,7 @@ describe('createGroup - duplicate DM notice & member notifications', () => {
 			ioMock
 		);
 		expect(mockNotifyUser).toHaveBeenCalledWith(
-			'user-3',
+			user3Id,
 			NotificationType.ADDED_TO_GROUP,
 			expect.objectContaining({
 				_id: 'group-new-1',

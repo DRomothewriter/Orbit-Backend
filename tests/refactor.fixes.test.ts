@@ -22,6 +22,9 @@ jest.mock('mongoose', () => ({
     Date: 'Date',
     Mixed: 'Mixed',
   },
+  isValidObjectId: jest.fn(
+    (val: unknown) => typeof val === 'string' && /^[a-fA-F0-9]{24}$/.test(val)
+  ),
 }));
 
 const mockUserFindOne = jest.fn();
@@ -235,12 +238,14 @@ describe('Refactor Audit Fixes (TDD)', () => {
     });
 
     it('NOTIF-02: updateToSeen should accept notificationsIds (plural) and scope by receiverId', async () => {
-      mockReq.body = { notificationsIds: ['n1', 'n2'] };
+      const n1 = '507f1f77bcf86cd799439021';
+      const n2 = '507f1f77bcf86cd799439022';
+      mockReq.body = { notificationsIds: [n1, n2] };
       mockNotificationUpdateMany.mockResolvedValue({ modifiedCount: 2 });
       await updateToSeen(mockReq, mockRes);
       expect(mockNotificationUpdateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          _id: { $in: ['n1', 'n2'] },
+          _id: { $in: [n1, n2] },
           receiverId: 'user-1',
         }),
         { $set: { seen: true } }
@@ -262,7 +267,10 @@ describe('Refactor Audit Fixes (TDD)', () => {
     });
 
     it('GRP-02: addMembers should await saves and return created members', async () => {
-      mockReq.body = { groupId: 'group-123', userIds: ['u2', 'u3'] };
+      const groupId = '507f1f77bcf86cd799439031';
+      const u2 = '507f1f77bcf86cd799439032';
+      const u3 = '507f1f77bcf86cd799439033';
+      mockReq.body = { groupId, userIds: [u2, u3] };
       mockGroupMemberFindOne.mockResolvedValue(null);
       mockGroupMemberSave.mockResolvedValue(true);
       await addMembers(mockReq, mockRes);
@@ -280,13 +288,15 @@ describe('Refactor Audit Fixes (TDD)', () => {
     });
 
     it('GRP-05b: addCommunityMembers should set role: "member"', async () => {
-      mockReq.body = { communityId: 'comm-1', userIds: ['u2'] };
+      const commId = '507f1f77bcf86cd799439041';
+      const u2 = '507f1f77bcf86cd799439042';
+      mockReq.body = { communityId: commId, userIds: [u2] };
       mockCommunityMemberFindOne.mockResolvedValue(null);
       mockCommunityMemberSave.mockResolvedValue(true);
       await addCommunityMembers(mockReq, mockRes);
       const CommunityMemberMock = require('../src/app/communities/communityMember.model').default;
       expect(CommunityMemberMock).toHaveBeenCalledWith(
-        expect.objectContaining({ communityId: 'comm-1', userId: 'u2', role: 'member' })
+        expect.objectContaining({ communityId: commId, userId: u2, role: 'member' })
       );
     });
 

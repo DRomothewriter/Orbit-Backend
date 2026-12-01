@@ -30,7 +30,8 @@ export const getGroupMessages = async (req: Request, res: Response) => {
 		const groupMessages = latestMessages.reverse();
 		return res.status(Status.SUCCESS).json(groupMessages);
 	} catch (e) {
-		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error', e });
+		console.error('Error in getGroupMessages:', e);
+		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error' });
 	}
 };
 
@@ -50,14 +51,20 @@ export const getMessageById = async (req: Request, res: Response) => {
 		}
 		return res.status(Status.SUCCESS).json({ message: message });
 	} catch (e) {
-		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error', e });
+		console.error('Error in getMessageById:', e);
+		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error' });
 	}
 };
 
 export const createMessage = async (req: Request, res: Response) => {
 	const userId = req.user.id;
 	const incomingMessage = req.body.message ?? req.body ?? {};
-	const { type, text, groupId, username, eventData } = incomingMessage;
+	const { type, text, username, eventData } = incomingMessage;
+	const groupId =
+		req.params?.groupId || req.body?.message?.groupId || req.body?.groupId;
+	if (!groupId || typeof groupId !== 'string') {
+		return res.status(Status.BAD_REQUEST).json({ error: 'Valid groupId is required' });
+	}
 	const io = req.app.get('io');
 	try {
 		const newMessage = new Message({
@@ -74,7 +81,7 @@ export const createMessage = async (req: Request, res: Response) => {
 
 		//socket
 		io.to(`${groupId}`).emit('message', newMessage);
-		const receivers: IGroupMember[] = (await getGroupMembers(groupId)).filter(
+		const receivers: IGroupMember[] = (await getGroupMembers(groupId as any)).filter(
 			(r) => r.userId.toString() !== userId.toString()
 		);
 
@@ -93,9 +100,8 @@ export const createMessage = async (req: Request, res: Response) => {
 			.status(Status.CREATED)
 			.json({ newMessage: newMessage, messageId: messageId });
 	} catch (e) {
-		return res
-			.status(Status.INTERNAL_ERROR)
-			.json({ error: 'Server error' + e });
+		console.error('Error in createMessage:', e);
+		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error' });
 	}
 };
 
@@ -126,7 +132,7 @@ export const createImageMessage = async (req: Request, res: Response) => {
 
 		// Socket
 		io.to(`${groupId}`).emit('message', newMessage);
-		const receivers: IGroupMember[] = (await getGroupMembers(groupId)).filter(
+		const receivers: IGroupMember[] = (await getGroupMembers(groupId as any)).filter(
 			(r) => r.userId.toString() !== userId.toString()
 		);
 
@@ -171,7 +177,8 @@ export const createReaction = async (req: Request, res: Response) => {
 			.status(Status.SUCCESS)
 			.json({ newReaction: newReaction, updatedMessage: updatedMessage });
 	} catch (e) {
-		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error', e });
+		console.error('Error in createReaction:', e);
+		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error' });
 	}
 };
 
@@ -179,12 +186,21 @@ export const updateMessage = async (req: Request, res: Response) => {
 	const messageId = req.params.messageId;
 	const userId = req.user.id;
 	const { text } = req.body;
+	if (typeof text !== 'string' || text.trim().length === 0) {
+		return res
+			.status(Status.BAD_REQUEST)
+			.json({ error: 'Non-empty text string is required' });
+	}
 	try {
 		const existing = await Message.findById(messageId);
 		if (!existing)
 			return res.status(Status.NOT_FOUND).json({ error: 'Message not found' });
 		if (existing.userId.toString() !== userId.toString())
 			return res.status(Status.FORBIDDEN).json({ error: 'Forbidden' });
+		if (existing.type !== 'text' && existing.type !== 'emoji')
+			return res
+				.status(Status.BAD_REQUEST)
+				.json({ error: 'Only text or emoji messages can be edited' });
 		const updatedMessage = await Message.findByIdAndUpdate(
 			messageId,
 			{ text },
@@ -192,7 +208,8 @@ export const updateMessage = async (req: Request, res: Response) => {
 		);
 		return res.status(Status.SUCCESS).json({ updatedMessage: updatedMessage });
 	} catch (e) {
-		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error', e });
+		console.error('Error in updateMessage:', e);
+		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error' });
 	}
 };
 
@@ -208,7 +225,8 @@ export const deleteMessage = async (req: Request, res: Response) => {
 		const deletedMessage = await Message.findByIdAndDelete(messageId);
 		return res.status(Status.SUCCESS).json({ deletedMessage: deletedMessage });
 	} catch (e) {
-		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error', e });
+		console.error('Error in deleteMessage:', e);
+		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error' });
 	}
 };
 
@@ -232,6 +250,7 @@ export const deleteReaction = async (req: Request, res: Response) => {
 			updatedMessage: updatedMessage,
 		});
 	} catch (e) {
-		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error', e });
+		console.error('Error in deleteReaction:', e);
+		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error' });
 	}
 };

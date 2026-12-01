@@ -19,6 +19,42 @@ function createDeckPicker() {
 	};
 }
 
+const BATCH_SIZE = 500;
+
+async function processInBatches(
+	model: typeof User | typeof Group | typeof Community,
+	field: 'profileImgUrl' | 'groupImgUrl' | 'communityImgUrl',
+	pickAvatar: () => string
+): Promise<number> {
+	let lastId: mongoose.Types.ObjectId | null = null;
+	let totalUpdated = 0;
+
+	while (true) {
+		const query: Record<string, any> = lastId ? { _id: { $gt: lastId } } : {};
+		const docs = await (model as any)
+			.find(query, '_id')
+			.sort({ _id: 1 })
+			.limit(BATCH_SIZE)
+			.lean();
+
+		if (docs.length === 0) break;
+
+		await (model as any).bulkWrite(
+			docs.map((doc: { _id: mongoose.Types.ObjectId }) => ({
+				updateOne: {
+					filter: { _id: doc._id },
+					update: { $set: { [field]: pickAvatar() } },
+				},
+			}))
+		);
+
+		totalUpdated += docs.length;
+		lastId = docs[docs.length - 1]._id;
+	}
+
+	return totalUpdated;
+}
+
 async function assignAstronomicalAvatars() {
 	const mongoUri = process.env.MONGO_URI;
 	if (!mongoUri) {
@@ -29,57 +65,26 @@ async function assignAstronomicalAvatars() {
 	const dbName = mongoose.connection.db?.databaseName;
 	console.log(`Connected to MongoDB database: ${dbName}`);
 
-	const [users, groups, communities] = await Promise.all([
-		User.find({}, '_id'),
-		Group.find({}, '_id'),
-		Community.find({}, '_id'),
-	]);
-
 	// Baraja independiente por colección para garantizar 0 repeticiones dentro de cada lista
 	const pickUserAvatar = createDeckPicker();
 	const pickGroupAvatar = createDeckPicker();
 	const pickCommunityAvatar = createDeckPicker();
 
-	if (users.length > 0) {
-		await User.bulkWrite(
-			users.map((user) => ({
-				updateOne: {
-					filter: { _id: user._id },
-					update: { $set: { profileImgUrl: pickUserAvatar() } },
-				},
-			}))
-		);
-	}
-
-	if (groups.length > 0) {
-		await Group.bulkWrite(
-			groups.map((group) => ({
-				updateOne: {
-					filter: { _id: group._id },
-					update: { $set: { groupImgUrl: pickGroupAvatar() } },
-				},
-			}))
-		);
-	}
-
-	if (communities.length > 0) {
-		await Community.bulkWrite(
-			communities.map((community) => ({
-				updateOne: {
-					filter: { _id: community._id },
-					update: { $set: { communityImgUrl: pickCommunityAvatar() } },
-				},
-			}))
-		);
-	}
+	const updatedUsers = await processInBatches(User, 'profileImgUrl', pickUserAvatar);
+	const updatedGroups = await processInBatches(Group, 'groupImgUrl', pickGroupAvatar);
+	const updatedCommunities = await processInBatches(
+		Community,
+		'communityImgUrl',
+		pickCommunityAvatar
+	);
 
 	console.log(
 		JSON.stringify({
 			database: dbName,
 			bankSize: 24,
-			updatedUsers: users.length,
-			updatedGroups: groups.length,
-			updatedCommunities: communities.length,
+			updatedUsers,
+			updatedGroups,
+			updatedCommunities,
 		})
 	);
 

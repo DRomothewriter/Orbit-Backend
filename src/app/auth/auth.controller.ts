@@ -172,7 +172,10 @@ export const verifyEmail = async (req: Request, res: Response) => {
 			.json({ error: 'Email y código válidos son requeridos' });
 	}
 	try {
-		const user = await User.findOne({ email, verificationCode: code });
+		const user = await User.findOne({
+			email: String(email),
+			verificationCode: String(code),
+		});
 		if (!user) {
 			return res
 				.status(Status.BAD_REQUEST)
@@ -281,7 +284,10 @@ export const verifyEmailByLink = async (req: Request, res: Response) => {
 	}
 
 	try {
-		const user = await User.findOne({ email, verificationCode: code });
+		const user = await User.findOne({
+			email: String(email),
+			verificationCode: String(code),
+		});
 
 		if (!user) {
 			return res

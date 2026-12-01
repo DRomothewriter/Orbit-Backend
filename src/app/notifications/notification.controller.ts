@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import Notification from './notification.model';
 import Status from '../interfaces/Status';
 import { Request, Response } from 'express';
@@ -54,6 +55,11 @@ export const updateToSeen = async (req: Request, res: Response) => {
 	if (!Array.isArray(ids) || ids.length === 0) {
 		return res.status(Status.SUCCESS).json({ modifiedCount: 0 });
 	}
+	if (ids.some((id) => typeof id !== 'string' || !mongoose.isValidObjectId(id))) {
+		return res
+			.status(Status.BAD_REQUEST)
+			.json({ error: 'Invalid notification ID(s)' });
+	}
 	try {
 		const notifications = await Notification.updateMany(
 			{ _id: { $in: ids }, receiverId: userId },
@@ -61,9 +67,8 @@ export const updateToSeen = async (req: Request, res: Response) => {
 		);
 		return res.status(Status.SUCCESS).json(notifications);
 	} catch (e) {
-		return res
-			.status(Status.INTERNAL_ERROR)
-			.json({ error: 'Server error' + e });
+		console.error('Error in updateToSeen:', e);
+		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error' });
 	}
 };
 

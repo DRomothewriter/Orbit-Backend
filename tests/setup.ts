@@ -53,6 +53,9 @@ jest.mock('mongoose', () => {
     Schema: Object.assign(jest.fn().mockImplementation(() => ({})), {
       Types: types
     }),
-    SchemaTypes: types
+    SchemaTypes: types,
+    isValidObjectId: jest.fn(
+      (val: unknown) => typeof val === 'string' && /^[a-fA-F0-9]{24}$/.test(val)
+    ),
   };
 });

@@ -17,6 +17,10 @@ const userSchema = new Schema({
     profileImgUrl: {
         type: SchemaTypes.String
     },
+    profileImgKey: {
+        type: SchemaTypes.String,
+        select: false,
+    },
     status:{
         type: SchemaTypes.String,
         enum: ['online', 'working', 'offline'],

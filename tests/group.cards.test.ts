@@ -7,6 +7,7 @@ const mockGroupMemberFindOneAndUpdate = jest.fn();
 const mockMessageFind = jest.fn();
 const mockMessageFindOne = jest.fn();
 const mockMessageCountDocuments = jest.fn();
+const mockMessageAggregate = jest.fn();
 const mockMessageSave = jest.fn();
 
 jest.mock('../src/app/groups/group.model', () => ({
@@ -34,6 +35,7 @@ const MockMessage: any = jest.fn().mockImplementation((data: any) => ({
 MockMessage.find = mockMessageFind;
 MockMessage.findOne = mockMessageFindOne;
 MockMessage.countDocuments = mockMessageCountDocuments;
+MockMessage.aggregate = mockMessageAggregate;
 
 jest.mock('../src/app/messages/message.model', () => ({
 	__esModule: true,
@@ -224,9 +226,19 @@ describe('Group Cards - lastMessage, unreadCount & DM avatar', () => {
 			}),
 		});
 
-		mockMessageCountDocuments
-			.mockResolvedValueOnce(2) // g-older
-			.mockResolvedValueOnce(5); // g-newer
+		const unreadTs = new Date('2026-11-26T12:00:00.000Z');
+		mockMessageAggregate.mockResolvedValueOnce([
+			{
+				_id: 'g-older',
+				latestMessage: null,
+				otherCreatedAts: [unreadTs, unreadTs],
+			},
+			{
+				_id: 'g-newer',
+				latestMessage: null,
+				otherCreatedAts: [unreadTs, unreadTs, unreadTs, unreadTs, unreadTs],
+			},
+		]);
 
 		const req = { user: { id: 'user-1' } } as unknown as Request;
 		const res = createMockRes();
@@ -273,7 +285,7 @@ describe('Group Cards - lastMessage, unreadCount & DM avatar', () => {
 			}),
 		});
 
-		mockMessageCountDocuments.mockResolvedValueOnce(0);
+		mockMessageAggregate.mockResolvedValueOnce([]);
 
 		const req = { user: { id: 'user-1' } } as unknown as Request;
 		const res = createMockRes();

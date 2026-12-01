@@ -4,7 +4,11 @@ import { Request, Response } from 'express';
 import Status from '../interfaces/Status';
 import { notifyUser } from '../notifications/notification.service';
 import { NotificationType } from '../notifications/notification.model';
-import { deleteImageFromS3, resolveUploadedFileUrl } from '../middlewares/s3';
+import {
+	deleteImageFromS3,
+	resolveUploadedFileKey,
+	resolveUploadedFileUrl,
+} from '../middlewares/s3';
 import { isDefaultAstronomicalAvatar } from '../shared/defaultAvatars';
 
 export const getAllUsers = async (req: Request, res: Response) => {
@@ -158,12 +162,14 @@ export const acceptFriendRequest = async (req: Request, res: Response) => {
 		if (existing.friendId.toString() !== userId.toString()) {
 			return res.status(Status.FORBIDDEN).json({ error: 'Forbidden' });
 		}
-		if (existing.status !== 'pending') {
+		if (existing.status !== 'pending' && existing.status !== 'accepted') {
 			return res.status(Status.BAD_REQUEST).json({ error: 'Request is not pending' });
 		}
 
-		existing.status = 'accepted';
-		await existing.save();
+		if (existing.status === 'pending') {
+			existing.status = 'accepted';
+			await existing.save();
+		}
 
 		let reverseFriendship = await Friendship.findOne({
 			userId: userId,
@@ -325,18 +331,20 @@ export const editProfileImg = async (req: Request, res: Response) => {
 	}
 	try {
 		const imageUrl = resolveUploadedFileUrl(req, file);
+		const imageKey = resolveUploadedFileKey(file);
 		const pastUser = await User.findByIdAndUpdate(
 			userId,
-			{ profileImgUrl: imageUrl },
+			{ profileImgUrl: imageUrl, profileImgKey: imageKey },
 			{ new: false }
-		);
-		if (pastUser?.profileImgUrl && !isDefaultAstronomicalAvatar(pastUser.profileImgUrl)) {
-			await deleteImageFromS3(pastUser.profileImgUrl).catch((err) =>
+		).select('+profileImgKey');
+		if (pastUser?.profileImgKey) {
+			await deleteImageFromS3(pastUser.profileImgKey).catch((err) =>
 				console.error('Error deleting previous profile image from S3:', err)
 			);
 		}
 		return res.status(Status.SUCCESS).json(imageUrl);
 	} catch (e) {
-		return res.status(Status.INTERNAL_ERROR).json({ error: e });
+		console.error('Error updating profile image:', e);
+		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error' });
 	}
 };

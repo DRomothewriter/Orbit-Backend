@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { Request } from 'express';
 import multer, { FileFilterCallback } from 'multer';
 import { DeleteObjectCommand, S3Client } from '@aws-sdk/client-s3';
@@ -39,17 +40,21 @@ const s3 = new S3Client({
 
 const sanitizeFileName = (originalName: string): string => {
 	const normalized = originalName.normalize('NFC').replace(/[^\x00-\x7F]/g, '_');
-	return `${Date.now()}_${normalized}`;
+	return `${crypto.randomUUID()}_${normalized}`;
 };
 
 const localUploadsDir = path.resolve(process.cwd(), 'uploads');
 
 const localDiskStorage = multer.diskStorage({
 	destination: (_req, _file, cb) => {
-		if (!fs.existsSync(localUploadsDir)) {
-			fs.mkdirSync(localUploadsDir, { recursive: true });
+		try {
+			if (!fs.existsSync(localUploadsDir)) {
+				fs.mkdirSync(localUploadsDir, { recursive: true });
+			}
+			cb(null, localUploadsDir);
+		} catch (err) {
+			cb(err as Error, localUploadsDir);
 		}
-		cb(null, localUploadsDir);
 	},
 	filename: (_req, file, cb) => {
 		cb(null, sanitizeFileName(file.originalname));
@@ -73,12 +78,19 @@ const s3Storage = multerS3({
 	},
 });
 
+const allowedImageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp'];
+
 const fileFilter = (
 	_req: Request,
 	file: Express.Multer.File,
 	cb: FileFilterCallback
 ) => {
-	cb(null, file.mimetype.startsWith('image/'));
+	const extension = path.extname(file.originalname).toLowerCase();
+	cb(
+		null,
+		file.mimetype.startsWith('image/') &&
+			allowedImageExtensions.includes(extension)
+	);
 };
 
 export const uploadS3 = multer({
@@ -120,20 +132,28 @@ export const extractS3Key = (urlOrKey: string): string | null => {
 	}
 };
 
-export const deleteImageFromS3 = async (urlOrKey: string) => {
-	if (!urlOrKey) return;
-	if (urlOrKey.includes('/uploads/')) {
-		const filename = decodeURIComponent(urlOrKey.split('/uploads/').pop() || '');
-		if (filename) {
-			const filePath = path.join(localUploadsDir, path.basename(filename));
-			if (fs.existsSync(filePath)) {
-				fs.unlinkSync(filePath);
-			}
+export const resolveUploadedFileKey = (
+	file: Express.Multer.File | Express.MulterS3.File
+): string => {
+	const s3File = file as Express.MulterS3.File;
+	if (s3File.key) {
+		return s3File.key;
+	}
+	return file.filename;
+};
+
+export const deleteImageFromS3 = async (storedKey: string) => {
+	if (!storedKey) return;
+	if (!isS3Configured()) {
+		const safeName = path.basename(storedKey);
+		if (!safeName || safeName !== storedKey) return;
+		const filePath = path.join(localUploadsDir, safeName);
+		if (fs.existsSync(filePath)) {
+			fs.unlinkSync(filePath);
 		}
 		return;
 	}
-	if (!isS3Configured()) return;
-	const key = extractS3Key(urlOrKey);
+	const key = extractS3Key(storedKey);
 	if (!key) return;
 	const params = {
 		Bucket: bucketName,

@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import mongoose from 'mongoose';
 import Community from './community.model';
 import CommunityMember from './communityMember.model';
 import Group from '../groups/group.model';
@@ -82,8 +83,15 @@ export const createCommunity = async (req: Request, res: Response) => {
 
 export const addCommunityMembers = async (req: Request, res: Response) => {
 	const { communityId, userIds } = req.body;
-	if (!communityId || !Array.isArray(userIds)) {
-		return res.status(Status.BAD_REQUEST).json({ error: 'communityId and userIds array are required' });
+	if (
+		typeof communityId !== 'string' ||
+		!mongoose.isValidObjectId(communityId) ||
+		!Array.isArray(userIds) ||
+		userIds.some((id) => typeof id !== 'string' || !mongoose.isValidObjectId(id))
+	) {
+		return res
+			.status(Status.BAD_REQUEST)
+			.json({ error: 'Valid communityId and userIds ObjectId array are required' });
 	}
 	try {
 		const communityMembers = [];
@@ -98,12 +106,24 @@ export const addCommunityMembers = async (req: Request, res: Response) => {
 				userId,
 				role: 'member',
 			});
-			await communityMember.save();
-			communityMembers.push(communityMember);
+			try {
+				await communityMember.save();
+				communityMembers.push(communityMember);
+			} catch (saveErr: any) {
+				if (saveErr?.code === 11000) {
+					const conflicted = await CommunityMember.findOne({ communityId, userId });
+					if (conflicted) {
+						communityMembers.push(conflicted);
+						continue;
+					}
+				}
+				throw saveErr;
+			}
 		}
 		return res.status(Status.CREATED).json(communityMembers);
 	} catch (e) {
-		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error', e });
+		console.error('Error adding community members:', e);
+		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error' });
 	}
 };
 
@@ -126,24 +146,33 @@ export const changeCommunityInfo = async (req: Request, res: Response) => {
 
 export const deleteCommunity = async (req: Request, res: Response) => {
 	const { communityId } = req.params;
+	const session = await mongoose.startSession();
 	try {
-		const deletedCommunity = await Community.findByIdAndDelete(communityId);
-		const deletedCommunityMembers = await CommunityMember.deleteMany({
-			communityId: communityId,
+		let deletedCommunity: any = null;
+		let deletedCommunityMembers: any = null;
+		await session.withTransaction(async () => {
+			deletedCommunity = await Community.findByIdAndDelete(communityId, { session });
+			deletedCommunityMembers = await CommunityMember.deleteMany(
+				{ communityId: communityId },
+				{ session }
+			);
+			const communityGroups = await Group.find({ communityId }, null, { session });
+			const groupIds = communityGroups.map((g) => g._id);
+			if (groupIds.length > 0) {
+				await GroupMember.deleteMany({ groupId: { $in: groupIds } }, { session });
+				await Message.deleteMany({ groupId: { $in: groupIds } }, { session });
+				await Group.deleteMany({ _id: { $in: groupIds } }, { session });
+			}
 		});
-		const communityGroups = await Group.find({ communityId });
-		const groupIds = communityGroups.map((g) => g._id);
-		if (groupIds.length > 0) {
-			await GroupMember.deleteMany({ groupId: { $in: groupIds } });
-			await Message.deleteMany({ groupId: { $in: groupIds } });
-			await Group.deleteMany({ _id: { $in: groupIds } });
-		}
 		return res.status(Status.SUCCESS).json({
 			deletedCommunity: deletedCommunity,
 			deletedCommunityMembers: deletedCommunityMembers,
 		});
 	} catch (e) {
-		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error', e });
+		console.error('Error deleting community:', e);
+		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error' });
+	} finally {
+		await session.endSession();
 	}
 };
 

@@ -23,6 +23,10 @@ const groupSchema = new Schema(
 		groupImgUrl: {
 			type: SchemaTypes.String,
 		},
+		groupImgKey: {
+			type: SchemaTypes.String,
+			select: false,
+		},
 	},
 	{ timestamps: true }
 );

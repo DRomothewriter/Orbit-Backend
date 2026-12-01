@@ -1,5 +1,6 @@
 import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
 import User from './app/users/user.model';
 import Friendship from './app/users/friendship.model';
 import GroupMember from './app/groups/groupMember.model';
@@ -42,11 +43,6 @@ const emitStatusToFriends = async (io: Server, userId: string, status: string) =
 export const setupSocket = (io: Server) => {
 	io.on('connection', async (socket) => {
 		const token = socket.handshake.auth?.token;
-		const groupIds = safeJsonParse<string[]>(socket.handshake.query?.groupIds, []);
-		const user = safeJsonParse<Record<string, any> | null>(
-			socket.handshake.query?.user,
-			null
-		);
 
 		let userId: string | undefined;
 		if (token && process.env.JWT_SECRET) {
@@ -63,28 +59,6 @@ export const setupSocket = (io: Server) => {
 						.catch((err) => {
 							console.error('Error setting user online:', err);
 						});
-
-					// Unir a los grupos desde BD para garantizar consistencia incluso en reconexiones
-					try {
-						const memberships = await GroupMember.find({ userId });
-						const dbGroupIds = memberships.map((m) => m.groupId.toString());
-						const allGroupIds = Array.from(
-							new Set([
-								...dbGroupIds,
-								...(Array.isArray(groupIds) ? groupIds.map(String) : []),
-							])
-						);
-						socket.data.groupIds = allGroupIds;
-						allGroupIds.forEach((groupId) => socket.join(groupId));
-					} catch (err) {
-						console.error('Error joining user groups on socket connect:', err);
-						if (user && Array.isArray(groupIds)) {
-							socket.data.groupIds = groupIds;
-							groupIds.forEach((groupId: string) => {
-								socket.join(groupId.toString());
-							});
-						}
-					}
 				}
 			} catch (err: any) {
 				console.log('Token inválido en socket', err.message);
@@ -100,8 +74,9 @@ export const setupSocket = (io: Server) => {
 			userId: userId,
 		});
 
-		socket.on('status-change', async ({ status }: { status: string }) => {
-			if (!userId || !['online', 'working', 'offline'].includes(status)) return;
+		socket.on('status-change', async (payload: { status?: unknown } | null | undefined) => {
+			const status = payload?.status;
+			if (!userId || typeof status !== 'string' || !['online', 'working', 'offline'].includes(status)) return;
 			try {
 				await User.findByIdAndUpdate(userId, { status }, { new: true });
 				await emitStatusToFriends(io, userId, status);
@@ -146,6 +121,18 @@ export const setupSocket = (io: Server) => {
 			}
 		});
 
+		if (userId) {
+			// Unir únicamente a las membresías verificadas en BD
+			try {
+				const memberships = await GroupMember.find({ userId });
+				const dbGroupIds = memberships.map((m) => m.groupId.toString());
+				socket.data.groupIds = dbGroupIds;
+				dbGroupIds.forEach((groupId) => socket.join(groupId));
+			} catch (err) {
+				console.error('Error joining user groups on socket connect:', err);
+			}
+		}
+
 		//WEBRTC VideoLlamadas (signaling server)
 
 		// 1. Unirse a una sala de videollamada
@@ -153,6 +140,10 @@ export const setupSocket = (io: Server) => {
 			try {
 				if (!socket.data.userId) {
 					socket.emit('callError', { message: 'Usuario no autenticado' });
+					return;
+				}
+				if (typeof roomId !== 'string' || !mongoose.isValidObjectId(roomId)) {
+					socket.emit('callError', { message: 'Identificador de sala no válido' });
 					return;
 				}
 				const membership = await GroupMember.findOne({

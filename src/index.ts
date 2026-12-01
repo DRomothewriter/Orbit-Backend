@@ -62,7 +62,15 @@ const io = new Server(server, {
 app.set('io', io);
 
 app.use(express.json()); //Luego lo pondremos únicamente en las rutas necesarias
-app.use('/uploads', express.static(path.resolve(process.cwd(), 'uploads')));
+app.use(
+	'/uploads',
+	express.static(path.resolve(process.cwd(), 'uploads'), {
+		setHeaders: (res) => {
+			res.setHeader('X-Content-Type-Options', 'nosniff');
+			res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+		},
+	})
+);
 
 app.use(routes);
 app.get('', (req, res) => {
