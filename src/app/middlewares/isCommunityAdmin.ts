@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import mongoose from 'mongoose';
 import Status from '../interfaces/Status';
 import CommunityMember from '../communities/communityMember.model';
 
@@ -10,10 +11,10 @@ export const isCommunityAdmin = async (
   const userId = req.user.id;
   const communityId = req.params?.communityId || req.body?.communityId;
 
-  if (!communityId) {
+  if (typeof communityId !== 'string' || !mongoose.isValidObjectId(communityId)) {
     return res
       .status(Status.BAD_REQUEST)
-      .json({ message: 'No communityId in request' });
+      .json({ message: 'Valid communityId is required' });
   }
 
   try {
@@ -33,7 +34,8 @@ export const isCommunityAdmin = async (
 
     return next();
   } catch (error) {
-    return res.status(Status.INTERNAL_ERROR).json({ error });
+    console.error('Error in isCommunityAdmin:', error);
+    return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error' });
   }
 };
 

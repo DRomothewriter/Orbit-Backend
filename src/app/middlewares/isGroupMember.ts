@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import mongoose from 'mongoose';
 import Status from '../interfaces/Status';
 import GroupMember from '../groups/groupMember.model';
 
@@ -9,12 +10,12 @@ export const isGroupMember = async (
 ) => {
   const userId = req.user.id;
   const groupId =
-    req.params?.groupId || req.body?.groupId || req.body?.message?.groupId;
+    req.params?.groupId || req.body?.message?.groupId || req.body?.groupId;
 
-  if (!groupId) {
+  if (typeof groupId !== 'string' || !mongoose.isValidObjectId(groupId)) {
     return res
       .status(Status.BAD_REQUEST)
-      .json({ message: 'No groupId in request' });
+      .json({ message: 'Valid groupId is required' });
   }
 
   try {
@@ -26,7 +27,8 @@ export const isGroupMember = async (
 
     return next();
   } catch (error) {
-    return res.status(Status.INTERNAL_ERROR).json({ error });
+    console.error('Error in isGroupMember:', error);
+    return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error' });
   }
 };
 
