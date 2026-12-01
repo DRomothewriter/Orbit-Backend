@@ -447,22 +447,34 @@ export const addMembers = async (req: Request, res: Response) => {
 			.status(Status.BAD_REQUEST)
 			.json({ error: 'Valid groupId and userIds ObjectId array are required' });
 	}
+	const safeGroupId = new mongoose.Types.ObjectId(groupId).toString();
 	try {
 		const members = [];
-		const group = await Group.findById(groupId);
-		for (const targetUserId of userIds) {
-			const existing = await GroupMember.findOne({ groupId, userId: targetUserId });
+		const group = await Group.findById(safeGroupId);
+		for (const rawUserId of userIds) {
+			const safeTargetUserId = new mongoose.Types.ObjectId(rawUserId).toString();
+			const existing = await GroupMember.findOne({
+				groupId: safeGroupId,
+				userId: safeTargetUserId,
+			});
 			if (existing) {
 				members.push(existing);
 				continue;
 			}
-			const member = new GroupMember({ groupId, userId: targetUserId, role: 'member' });
+			const member = new GroupMember({
+				groupId: safeGroupId,
+				userId: safeTargetUserId,
+				role: 'member',
+			});
 			try {
 				await member.save();
 				members.push(member);
 			} catch (saveErr: any) {
 				if (saveErr?.code === 11000) {
-					const conflicted = await GroupMember.findOne({ groupId, userId: targetUserId });
+					const conflicted = await GroupMember.findOne({
+						groupId: safeGroupId,
+						userId: safeTargetUserId,
+					});
 					if (conflicted) {
 						members.push(conflicted);
 						continue;
@@ -471,10 +483,10 @@ export const addMembers = async (req: Request, res: Response) => {
 				throw saveErr;
 			}
 
-			joinUserSocketsToGroup(io, targetUserId, groupId.toString());
+			joinUserSocketsToGroup(io, safeTargetUserId, safeGroupId);
 			if (group && io) {
 				await notifyUser(
-					targetUserId,
+					safeTargetUserId as any,
 					NotificationType.ADDED_TO_GROUP,
 					group,
 					io
@@ -534,6 +546,10 @@ export const editTopic = async (req: Request, res: Response) => {
 export const editGroupImg = async (req: Request, res: Response) => {
 	const file = req.file as Express.MulterS3.File;
 	const groupId = req.params.groupId;
+	if (typeof groupId !== 'string' || !mongoose.isValidObjectId(groupId)) {
+		return res.status(Status.BAD_REQUEST).json({ error: 'Valid groupId is required' });
+	}
+	const safeGroupId = new mongoose.Types.ObjectId(groupId).toString();
 	if (!file) {
 		return res.status(Status.BAD_REQUEST).json({ error: 'No image uploaded' });
 	}
@@ -541,7 +557,7 @@ export const editGroupImg = async (req: Request, res: Response) => {
 		const imageUrl = resolveUploadedFileUrl(req, file);
 		const imageKey = resolveUploadedFileKey(file);
 		const pastGroup = await Group.findByIdAndUpdate(
-			groupId,
+			safeGroupId,
 			{ groupImgUrl: imageUrl, groupImgKey: imageKey },
 			{ new: false }
 		).select('+groupImgKey');

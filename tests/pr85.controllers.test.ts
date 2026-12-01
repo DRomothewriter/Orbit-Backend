@@ -725,11 +725,12 @@ describe('PR #85 - Controllers Coverage & Security Fixes', () => {
 			await getReceivedRequests({ user: { id: uid1 } } as any, resReq);
 			expect(resReq.status).toHaveBeenCalledWith(200);
 
-			MockFriendship.findById.mockResolvedValueOnce({ _id: 'f1', userId: uid1, friendId: uid2 });
-			MockFriendship.findByIdAndDelete.mockResolvedValueOnce({ _id: 'f1' });
+			const fid = '507f1f77bcf86cd799439088';
+			MockFriendship.findById.mockResolvedValueOnce({ _id: fid, userId: uid1, friendId: uid2 });
+			MockFriendship.findByIdAndDelete.mockResolvedValueOnce({ _id: fid });
 			MockFriendship.findOneAndDelete.mockResolvedValueOnce({ _id: 'f2' });
 			const resDelF = createMockRes();
-			await deleteFriendship({ user: { id: uid1 }, body: { friendshipId: 'f1' } } as any, resDelF);
+			await deleteFriendship({ user: { id: uid1 }, body: { friendshipId: fid } } as any, resDelF);
 			expect(resDelF.status).toHaveBeenCalledWith(200);
 
 			MockFriendship.findOneAndUpdate.mockResolvedValueOnce({ _id: 'f1', status: 'blocked' });

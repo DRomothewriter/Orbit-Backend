@@ -126,17 +126,22 @@ export const addCommunityMembers = async (req: Request, res: Response) => {
 			.status(Status.BAD_REQUEST)
 			.json({ error: 'Valid communityId and userIds ObjectId array are required' });
 	}
+	const safeCommunityId = new mongoose.Types.ObjectId(communityId).toString();
 	try {
 		const communityMembers = [];
-		for (const userId of userIds) {
-			const existing = await CommunityMember.findOne({ communityId, userId });
+		for (const rawUserId of userIds) {
+			const safeUserId = new mongoose.Types.ObjectId(rawUserId).toString();
+			const existing = await CommunityMember.findOne({
+				communityId: safeCommunityId,
+				userId: safeUserId,
+			});
 			if (existing) {
 				communityMembers.push(existing);
 				continue;
 			}
 			const communityMember = new CommunityMember({
-				communityId,
-				userId,
+				communityId: safeCommunityId,
+				userId: safeUserId,
 				role: 'member',
 			});
 			try {
@@ -144,7 +149,10 @@ export const addCommunityMembers = async (req: Request, res: Response) => {
 				communityMembers.push(communityMember);
 			} catch (saveErr: any) {
 				if (saveErr?.code === 11000) {
-					const conflicted = await CommunityMember.findOne({ communityId, userId });
+					const conflicted = await CommunityMember.findOne({
+						communityId: safeCommunityId,
+						userId: safeUserId,
+					});
 					if (conflicted) {
 						communityMembers.push(conflicted);
 						continue;

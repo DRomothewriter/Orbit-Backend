@@ -22,6 +22,11 @@ jest.mock('mongoose', () => ({
     Date: 'Date',
     Mixed: 'Mixed',
   },
+  Types: {
+    ObjectId: jest.fn((val?: string) => ({
+      toString: () => (typeof val === 'string' ? val : '507f1f77bcf86cd799439011'),
+    })),
+  },
   isValidObjectId: jest.fn(
     (val: unknown) => typeof val === 'string' && /^[a-fA-F0-9]{24}$/.test(val)
   ),

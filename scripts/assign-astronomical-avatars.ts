@@ -7,7 +7,7 @@ import Group from '../src/app/groups/group.model';
 import Community from '../src/app/communities/community.model';
 import { getShuffledAstronomicalAvatars } from '../src/app/shared/defaultAvatars';
 
-function createDeckPicker() {
+export function createDeckPicker() {
 	let deck = getShuffledAstronomicalAvatars();
 	let cursor = 0;
 	return (): string => {
@@ -21,7 +21,7 @@ function createDeckPicker() {
 
 const BATCH_SIZE = 500;
 
-async function processInBatches(
+export async function processInBatches(
 	model: typeof User | typeof Group | typeof Community,
 	field: 'profileImgUrl' | 'groupImgUrl' | 'communityImgUrl',
 	pickAvatar: () => string
@@ -35,7 +35,7 @@ async function processInBatches(
 				{ [field]: { $exists: false } },
 				{ [field]: null },
 				{ [field]: '' },
-				{ [field]: /googleusercontent\.com/i },
+				{ [field]: /^https:\/\/([a-z0-9-]+\.)*googleusercontent\.com\//i },
 			],
 		};
 		const query: Record<string, any> = lastId
@@ -65,7 +65,7 @@ async function processInBatches(
 	return totalUpdated;
 }
 
-async function assignAstronomicalAvatars() {
+export async function assignAstronomicalAvatars() {
 	const mongoUri = process.env.MONGO_URI;
 	if (!mongoUri) {
 		throw new Error('MONGO_URI is not defined in .env');
@@ -101,8 +101,10 @@ async function assignAstronomicalAvatars() {
 	await mongoose.disconnect();
 }
 
-assignAstronomicalAvatars().catch(async (err) => {
-	console.error('Migration failed:', err);
-	await mongoose.disconnect().catch(() => {});
-	process.exit(1);
-});
+if (require.main === module) {
+	assignAstronomicalAvatars().catch(async (err) => {
+		console.error('Migration failed:', err);
+		await mongoose.disconnect().catch(() => {});
+		process.exit(1);
+	});
+}
