@@ -267,8 +267,14 @@ export const getReceivedRequests = async (req: Request, res: Response) => {
 export const deleteFriendship = async (req: Request, res: Response) => {
 	const userId = req.user.id;
 	const { friendshipId } = req.body;
+	if (typeof friendshipId !== 'string' || !mongoose.isValidObjectId(friendshipId)) {
+		return res
+			.status(Status.BAD_REQUEST)
+			.json({ error: 'Valid friendshipId is required' });
+	}
+	const safeFriendshipId = new mongoose.Types.ObjectId(friendshipId).toString();
 	try {
-		const existing = await Friendship.findById(friendshipId);
+		const existing = await Friendship.findById(safeFriendshipId);
 		if (!existing)
 			return res
 				.status(Status.NOT_FOUND)
@@ -280,10 +286,10 @@ export const deleteFriendship = async (req: Request, res: Response) => {
 			return res.status(Status.FORBIDDEN).json({ error: 'Forbidden' });
 		}
 
-		const deleted = await Friendship.findByIdAndDelete(friendshipId);
+		const deleted = await Friendship.findByIdAndDelete(safeFriendshipId);
 		await Friendship.findOneAndDelete({
-			userId: existing.friendId,
-			friendId: existing.userId,
+			userId: String(existing.friendId),
+			friendId: String(existing.userId),
 		});
 		return res.status(Status.SUCCESS).json({ deleted });
 	} catch (e) {
@@ -345,6 +351,10 @@ export const changeUserStatus = async (req: Request, res: Response) => {
 };
 export const editProfileImg = async (req: Request, res: Response) => {
 	const userId = req.user.id;
+	if (typeof userId !== 'string' || !mongoose.isValidObjectId(userId)) {
+		return res.status(Status.UNAUTHORIZED).json({ error: 'No autenticado' });
+	}
+	const safeUserId = new mongoose.Types.ObjectId(userId).toString();
 	const file = req.file as Express.MulterS3.File;
 	if (!file) {
 		return res.status(Status.BAD_REQUEST).json({ error: 'No image uploaded' });
@@ -353,7 +363,7 @@ export const editProfileImg = async (req: Request, res: Response) => {
 		const imageUrl = resolveUploadedFileUrl(req, file);
 		const imageKey = resolveUploadedFileKey(file);
 		const pastUser = await User.findByIdAndUpdate(
-			userId,
+			safeUserId,
 			{ profileImgUrl: imageUrl, profileImgKey: imageKey },
 			{ new: false }
 		).select('+profileImgKey');

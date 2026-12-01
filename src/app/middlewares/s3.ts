@@ -98,7 +98,7 @@ export const uploadS3 = multer({
 	storage: isS3Configured() ? s3Storage : localDiskStorage,
 	fileFilter: fileFilter,
 	limits: {
-		fileSize: 8 * 1024 * 1024, // 8 MB
+		fileSize: 5 * 1024 * 1024, // 5 MB
 	},
 });
 
