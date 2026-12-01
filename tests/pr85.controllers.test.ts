@@ -579,14 +579,21 @@ describe('PR #85 - Controllers Coverage & Security Fixes', () => {
 			await editTopic({ params: { groupId: gid }, body: { topic: 'Topic 2' } } as any, resTopic);
 			expect(resTopic.status).toHaveBeenCalledWith(200);
 
-			MockGroup.findByIdAndUpdate.mockReturnValueOnce({
-				select: jest.fn().mockResolvedValueOnce({ _id: gid, groupImgKey: 'old.png' }),
+			const mockGroupDoc = {
+				_id: gid,
+				groupImgKey: 'old.png',
+				groupImgUrl: '',
+				save: jest.fn().mockResolvedValueOnce(true),
+			};
+			MockGroup.findById.mockReturnValueOnce({
+				select: jest.fn().mockResolvedValueOnce(mockGroupDoc),
 			});
 			const resImg = createMockRes();
 			await editGroupImg(
 				{ params: { groupId: gid }, file: { filename: 'new.png' } } as any,
 				resImg
 			);
+			expect(mockGroupDoc.save).toHaveBeenCalled();
 			expect(mockDeleteImageFromS3).toHaveBeenCalledWith('old.png');
 			expect(resImg.status).toHaveBeenCalledWith(200);
 
@@ -675,14 +682,21 @@ describe('PR #85 - Controllers Coverage & Security Fixes', () => {
 			await modifyUser({ user: { id: uid1 }, body: { username: 'NewName' } } as any, resModify);
 			expect(resModify.status).toHaveBeenCalledWith(200);
 
-			mockUserFindByIdAndUpdate.mockReturnValueOnce({
-				select: jest.fn().mockResolvedValueOnce({ _id: uid1, profileImgKey: 'old-avatar.png' }),
+			const mockUserDoc = {
+				_id: uid1,
+				profileImgKey: 'old-avatar.png',
+				profileImgUrl: '',
+				save: jest.fn().mockResolvedValueOnce(true),
+			};
+			mockUserFindById.mockReturnValueOnce({
+				select: jest.fn().mockResolvedValueOnce(mockUserDoc),
 			});
 			const resPic = createMockRes();
 			await editProfileImg(
 				{ user: { id: uid1 }, file: { filename: 'new-avatar.png' } } as any,
 				resPic
 			);
+			expect(mockUserDoc.save).toHaveBeenCalled();
 			expect(mockDeleteImageFromS3).toHaveBeenCalledWith('old-avatar.png');
 			expect(resPic.status).toHaveBeenCalledWith(200);
 		});
