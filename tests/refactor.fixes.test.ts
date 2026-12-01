@@ -212,8 +212,6 @@ describe('Refactor Audit Fixes (TDD)', () => {
       mockUserFindOne.mockReturnValue({
         select: jest.fn().mockResolvedValue(googleUser),
       });
-      // Fallback if select is not called yet:
-      mockUserFindOne.mockResolvedValueOnce(googleUser);
 
       await login(mockReq, mockRes);
 

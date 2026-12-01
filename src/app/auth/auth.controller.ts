@@ -34,11 +34,7 @@ export const login = async (req: Request, res: Response) => {
 			.json({ error: 'Email and password are required' });
 	}
 	try {
-		const userQuery = User.findOne({ email });
-		const user =
-			userQuery && typeof (userQuery as any).select === 'function'
-				? await (userQuery as any).select('+password')
-				: await userQuery;
+		const user = await User.findOne({ email: String(email) }).select('+password');
 		if (!user || !user.password)
 			return res
 				.status(Status.UNAUTHORIZED)
@@ -89,6 +85,10 @@ export const google = async (req: Request, res: Response) => {
 			let shouldSave = false;
 			if (!user.isVerified) {
 				user.isVerified = true;
+				user.password = undefined;
+				user.verificationCode = undefined;
+				user.resetPasswordToken = undefined;
+				user.resetPasswordExpiry = undefined;
 				shouldSave = true;
 			}
 

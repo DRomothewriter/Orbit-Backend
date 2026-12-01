@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import Message from './message.model';
 import Reaction from './reaction.model';
 
@@ -8,22 +9,30 @@ import { getGroupMembers } from '../groups/group.service';
 import GroupMember, { IGroupMember } from '../groups/groupMember.model';
 import Group from '../groups/group.model';
 import { NotificationType } from '../notifications/notification.model';
-import { resolveUploadedFileUrl } from '../middlewares/s3';
+import {
+	deleteImageFromS3,
+	resolveUploadedFileKey,
+	resolveUploadedFileUrl,
+} from '../middlewares/s3';
 
 export const getGroupMessages = async (req: Request, res: Response) => {
 	const { groupId } = req.params;
+	if (typeof groupId !== 'string' || !mongoose.isValidObjectId(groupId)) {
+		return res.status(Status.BAD_REQUEST).json({ error: 'Valid groupId is required' });
+	}
+	const safeGroupId = String(groupId);
 	const userId = req.user?.id;
-	const page: number = Math.max(1, parseInt(req.query.page as string, 10) || 1);
+	const page: number = Math.max(1, Number.parseInt(req.query.page as string, 10) || 1);
 	const pageSize = 100;
 	try {
-		const latestMessages = await Message.find({ groupId: groupId })
+		const latestMessages = await Message.find({ groupId: safeGroupId })
 			.sort({ createdAt: -1 })
 			.skip((page - 1) * pageSize)
 			.limit(pageSize)
 			.lean();
 		if (userId && page === 1) {
 			await GroupMember.findOneAndUpdate(
-				{ groupId, userId },
+				{ groupId: safeGroupId, userId },
 				{ lastReadAt: new Date() }
 			);
 		}
@@ -38,13 +47,16 @@ export const getGroupMessages = async (req: Request, res: Response) => {
 export const getMessageById = async (req: Request, res: Response) => {
 	const messageId = req.params.messageId;
 	const userId = req.user.id;
+	if (typeof messageId !== 'string' || !mongoose.isValidObjectId(messageId)) {
+		return res.status(Status.BAD_REQUEST).json({ error: 'Valid messageId is required' });
+	}
 	try {
-		const message = await Message.findById(messageId);
+		const message = await Message.findById(String(messageId));
 		if (!message)
 			return res.status(Status.NOT_FOUND).json({ error: 'Message not found' });
 		const membership = await GroupMember.findOne({
 			userId,
-			groupId: message.groupId,
+			groupId: String(message.groupId),
 		});
 		if (!membership) {
 			return res.status(Status.FORBIDDEN).json({ error: 'Forbidden' });
@@ -107,7 +119,8 @@ export const createMessage = async (req: Request, res: Response) => {
 
 export const createImageMessage = async (req: Request, res: Response) => {
 	const userId = req.user.id;
-	const { groupId, username, text } = req.body;
+	const { username, text } = req.body;
+	const groupId = req.params?.groupId || req.body?.groupId || req.body?.message?.groupId;
 	const file = req.file as Express.MulterS3.File;
 	const io = req.app.get('io');
 
@@ -115,24 +128,31 @@ export const createImageMessage = async (req: Request, res: Response) => {
 		return res.status(Status.BAD_REQUEST).json({ error: 'No image uploaded' });
 	}
 
+	if (typeof groupId !== 'string' || !mongoose.isValidObjectId(groupId)) {
+		const key = resolveUploadedFileKey(file);
+		if (key) await deleteImageFromS3(key).catch(() => {});
+		return res.status(Status.BAD_REQUEST).json({ error: 'Valid groupId is required' });
+	}
+	const safeGroupId = String(groupId);
+
 	try {
 		const imageUrl = resolveUploadedFileUrl(req, file);
 		const newMessage = new Message({
 			type: 'image',
-			text: text || '',
+			text: typeof text === 'string' ? text : '',
 			imageUrl,
-			groupId,
+			groupId: safeGroupId,
 			userId,
 			username,
 		});
 
 		await newMessage.save();
 		const messageId = newMessage._id;
-		await Group.findByIdAndUpdate(groupId, { lastMessage: messageId });
+		await Group.findByIdAndUpdate(safeGroupId, { lastMessage: messageId });
 
 		// Socket
-		io.to(`${groupId}`).emit('message', newMessage);
-		const receivers: IGroupMember[] = (await getGroupMembers(groupId as any)).filter(
+		io.to(safeGroupId).emit('message', newMessage);
+		const receivers: IGroupMember[] = (await getGroupMembers(safeGroupId as any)).filter(
 			(r) => r.userId.toString() !== userId.toString()
 		);
 
@@ -151,9 +171,13 @@ export const createImageMessage = async (req: Request, res: Response) => {
 			.status(Status.CREATED)
 			.json({ newMessage: newMessage, messageId: messageId });
 	} catch (e) {
-		return res
-			.status(Status.INTERNAL_ERROR)
-			.json({ error: 'Server error: ' + e });
+		const key = resolveUploadedFileKey(file);
+		if (key) await deleteImageFromS3(key).catch(() => {});
+		console.error(
+			'Error in createImageMessage:',
+			e instanceof Error ? e.message : 'Unknown error'
+		);
+		return res.status(Status.INTERNAL_ERROR).json({ error: 'Server error' });
 	}
 };
 
@@ -233,13 +257,19 @@ export const deleteMessage = async (req: Request, res: Response) => {
 export const deleteReaction = async (req: Request, res: Response) => {
 	const reactionId = req.params.reactionId;
 	const userId = req.user.id;
+	if (typeof reactionId !== 'string' || !mongoose.isValidObjectId(reactionId)) {
+		return res.status(Status.BAD_REQUEST).json({ error: 'Valid reactionId is required' });
+	}
 	try {
-		const existing = await Reaction.findById(reactionId);
+		const existing = await Reaction.findById(String(reactionId));
 		if (!existing)
 			return res.status(Status.NOT_FOUND).json({ error: 'Reaction not found' });
 		if (existing.userId.toString() !== userId.toString())
 			return res.status(Status.FORBIDDEN).json({ error: 'Forbidden' });
-		const deletedReaction = await Reaction.findByIdAndDelete(reactionId);
+		const deletedReaction = await Reaction.findByIdAndDelete(String(reactionId));
+		if (!deletedReaction) {
+			return res.status(Status.NOT_FOUND).json({ error: 'Reaction not found' });
+		}
 		const updatedMessage = await Message.findByIdAndUpdate(
 			existing.messageId,
 			{ $inc: { reactionCount: -1 } },

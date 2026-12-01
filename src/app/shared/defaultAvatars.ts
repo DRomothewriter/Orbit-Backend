@@ -42,5 +42,14 @@ export const getShuffledAstronomicalAvatars = (): string[] => {
 export const isDefaultAstronomicalAvatar = (url?: string | null): boolean =>
 	typeof url === 'string' && url.startsWith('assets/avatars/');
 
-export const isGoogleHostedAvatar = (url?: string | null): boolean =>
-	typeof url === 'string' && url.includes('googleusercontent.com');
+export const isGoogleHostedAvatar = (url?: string | null): boolean => {
+	if (typeof url !== 'string' || !url) return false;
+	try {
+		const parsed = new URL(url);
+		if (parsed.protocol !== 'https:') return false;
+		const host = parsed.hostname.toLowerCase();
+		return host === 'googleusercontent.com' || host.endsWith('.googleusercontent.com');
+	} catch {
+		return false;
+	}
+};

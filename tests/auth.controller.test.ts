@@ -137,7 +137,7 @@ describe('Auth Controller', () => {
     });
 
     it('should handle database errors', async () => {
-      mockFindOne.mockRejectedValue(new Error('Database connection failed'));
+      mockFindOne.mockRejectedValueOnce(new Error('Database connection failed'));
 
       await signup(mockReq, mockRes);
 
@@ -194,7 +194,9 @@ describe('Auth Controller', () => {
     });
 
     it('should handle database errors', async () => {
-      mockFindOne.mockRejectedValue(new Error('Database error'));
+      mockFindOne.mockReturnValueOnce({
+        select: jest.fn().mockRejectedValue(new Error('Database error')),
+      });
 
       await login(mockReq, mockRes);
 

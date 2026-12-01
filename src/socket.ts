@@ -121,18 +121,6 @@ export const setupSocket = (io: Server) => {
 			}
 		});
 
-		if (userId) {
-			// Unir únicamente a las membresías verificadas en BD
-			try {
-				const memberships = await GroupMember.find({ userId });
-				const dbGroupIds = memberships.map((m) => m.groupId.toString());
-				socket.data.groupIds = dbGroupIds;
-				dbGroupIds.forEach((groupId) => socket.join(groupId));
-			} catch (err) {
-				console.error('Error joining user groups on socket connect:', err);
-			}
-		}
-
 		//WEBRTC VideoLlamadas (signaling server)
 
 		// 1. Unirse a una sala de videollamada
@@ -403,5 +391,17 @@ export const setupSocket = (io: Server) => {
 			socket.leave(`call-${roomId}`);
 			console.log(`[Call] ${peerId} salió de sala ${roomId}`);
 		});
+
+		if (userId) {
+			// Unir únicamente a las membresías verificadas en BD después de registrar listeners síncronos
+			try {
+				const memberships = await GroupMember.find({ userId });
+				const dbGroupIds = memberships.map((m) => m.groupId.toString());
+				socket.data.groupIds = dbGroupIds;
+				dbGroupIds.forEach((groupId) => socket.join(groupId));
+			} catch (err) {
+				console.error('Error joining user groups on socket connect:', err);
+			}
+		}
 	});
 };

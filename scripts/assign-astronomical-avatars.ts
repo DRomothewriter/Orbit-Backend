@@ -30,7 +30,17 @@ async function processInBatches(
 	let totalUpdated = 0;
 
 	while (true) {
-		const query: Record<string, any> = lastId ? { _id: { $gt: lastId } } : {};
+		const eligibilityFilter = {
+			$or: [
+				{ [field]: { $exists: false } },
+				{ [field]: null },
+				{ [field]: '' },
+				{ [field]: /googleusercontent\.com/i },
+			],
+		};
+		const query: Record<string, any> = lastId
+			? { $and: [{ _id: { $gt: lastId } }, eligibilityFilter] }
+			: eligibilityFilter;
 		const docs = await (model as any)
 			.find(query, '_id')
 			.sort({ _id: 1 })

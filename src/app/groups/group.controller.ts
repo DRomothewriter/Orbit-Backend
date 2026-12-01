@@ -92,52 +92,49 @@ const enrichGroupsForUser = async (
 	}
 
 	const groupIds = groups.map((g) => g._id);
-	const statsByGroupId = new Map<
-		string,
-		{ latestMessage: any; otherCreatedAts: Date[] }
-	>();
+	const latestByGroupId = new Map<string, any>();
+	const unreadCountByGroupId = new Map<string, number>();
 	if (groupIds.length > 0) {
-		const stats = await Message.aggregate([
+		const latestStats = await Message.aggregate([
 			{ $match: { groupId: { $in: groupIds } } },
 			{ $sort: { createdAt: -1 } },
 			{
 				$group: {
 					_id: '$groupId',
 					latestMessage: { $first: '$$ROOT' },
-					otherCreatedAts: {
-						$push: {
-							$cond: [
-								{ $ne: [{ $toString: '$userId' }, userId.toString()] },
-								'$createdAt',
-								'$$REMOVE',
-							],
-						},
-					},
 				},
 			},
 		]);
-		for (const row of stats) {
-			statsByGroupId.set(row._id.toString(), {
-				latestMessage: row.latestMessage ?? null,
-				otherCreatedAts: Array.isArray(row.otherCreatedAts)
-					? row.otherCreatedAts
-					: [],
-			});
+		for (const row of latestStats) {
+			latestByGroupId.set(row._id.toString(), row.latestMessage ?? null);
 		}
+
+		await Promise.all(
+			groups.map(async (group) => {
+				const gId = group._id.toString();
+				const lastReadAt = lastReadByGroupId.get(gId);
+				const filter: Record<string, any> = {
+					groupId: group._id,
+					userId: { $ne: userId },
+				};
+				if (lastReadAt) {
+					filter.createdAt = { $gt: new Date(lastReadAt) };
+				}
+				const count = await Message.countDocuments(filter);
+				unreadCountByGroupId.set(gId, count);
+			})
+		);
 	}
 
 	const enriched = groups.map((group) => {
 		const gId = group._id.toString();
-		const stats = statsByGroupId.get(gId);
-		const lastMessage = group.lastMessage ?? stats?.latestMessage ?? null;
-
-		const lastReadAt = lastReadByGroupId.get(gId);
-		const otherCreatedAts = stats?.otherCreatedAts ?? [];
-		const unreadCount = lastReadAt
-			? otherCreatedAts.filter(
-					(d) => new Date(d).getTime() > new Date(lastReadAt).getTime()
-			  ).length
-			: otherCreatedAts.length;
+		const populatedLastMessage =
+			group.lastMessage &&
+			group.lastMessage.groupId?.toString() === gId
+				? group.lastMessage
+				: null;
+		const lastMessage = populatedLastMessage ?? latestByGroupId.get(gId) ?? null;
+		const unreadCount = unreadCountByGroupId.get(gId) ?? 0;
 
 		const resolvedImgUrl =
 			group.groupImgUrl || dmAvatarByGroupId.get(gId) || '';
@@ -213,9 +210,14 @@ export const getMyCommunityGroups = async (req: Request, res: Response) => {
 export const markGroupAsRead = async (req: Request, res: Response) => {
 	const userId = req.user.id;
 	const { groupId } = req.params;
+	if (typeof groupId !== 'string' || !mongoose.isValidObjectId(groupId)) {
+		return res
+			.status(Status.BAD_REQUEST)
+			.json({ error: 'Valid groupId is required' });
+	}
 	try {
 		const updated = await GroupMember.findOneAndUpdate(
-			{ groupId, userId },
+			{ groupId: String(groupId), userId },
 			{ lastReadAt: new Date() },
 			{ new: true }
 		);
@@ -307,7 +309,7 @@ export const createGroup = async (req: Request, res: Response) => {
 	try {
 		if (group.communityId) {
 			const communityMembership = await CommunityMember.findOne({
-				communityId: group.communityId,
+				communityId: String(group.communityId),
 				userId,
 			});
 			if (!communityMembership) {
@@ -317,9 +319,19 @@ export const createGroup = async (req: Request, res: Response) => {
 			}
 		}
 
-		const isDirectChat = !group?.communityId && Array.isArray(initialMembersIds) && initialMembersIds.length === 1;
+		const safeInitialMembers = Array.isArray(initialMembersIds)
+			? Array.from(
+					new Set(
+						initialMembersIds
+							.map((id) => String(id))
+							.filter((id) => id !== userId.toString())
+					)
+				)
+			: [];
+
+		const isDirectChat = !group?.communityId && safeInitialMembers.length === 1;
 		if (isDirectChat) {
-			const friendId = initialMembersIds[0];
+			const friendId = safeInitialMembers[0];
 			const currentUserMemberships = await GroupMember.find({ userId });
 			const friendMemberships = await GroupMember.find({ userId: friendId });
 
@@ -364,8 +376,8 @@ export const createGroup = async (req: Request, res: Response) => {
 		const newGroup = new Group({
 			topic: group.topic.trim(),
 			...(typeof group.description === 'string' ? { description: group.description } : {}),
-			...(group.communityId ? { communityId: group.communityId } : {}),
-			groupImgUrl: getRandomAstronomicalAvatar(),
+			...(group.communityId ? { communityId: String(group.communityId) } : {}),
+			...(isDirectChat ? {} : { groupImgUrl: getRandomAstronomicalAvatar() }),
 		});
 		await newGroup.save();
 
@@ -380,13 +392,6 @@ export const createGroup = async (req: Request, res: Response) => {
 		joinUserSocketsToGroup(io, userId, groupId);
 
 		// Agregar los miembros iniciales (excluyendo al creador para evitar duplicados o auto-notificaciones)
-		const safeInitialMembers = Array.isArray(initialMembersIds)
-			? Array.from(
-					new Set(
-						initialMembersIds.filter((id) => id !== userId.toString())
-					)
-				)
-			: [];
 		for (const memberId of safeInitialMembers) {
 			const existing = await GroupMember.findOne({ userId: memberId, groupId });
 			if (!existing) {
@@ -485,10 +490,20 @@ export const addMembers = async (req: Request, res: Response) => {
 
 export const changeGroupInfo = async (req: Request, res: Response) => {
 	const { groupId, topic } = req.body;
+	if (typeof groupId !== 'string' || !mongoose.isValidObjectId(groupId)) {
+		return res
+			.status(Status.BAD_REQUEST)
+			.json({ error: 'Valid groupId is required' });
+	}
+	if (typeof topic !== 'string' || topic.trim().length === 0) {
+		return res
+			.status(Status.BAD_REQUEST)
+			.json({ error: 'Group topic is required' });
+	}
 	try {
 		const changedGroup = await Group.findByIdAndUpdate(
-			groupId,
-			{ topic },
+			String(groupId),
+			{ topic: topic.trim() },
 			{ new: true }
 		);
 		return res.status(Status.SUCCESS).json({ changedGroup: changedGroup });
@@ -580,8 +595,19 @@ export const deleteGroup = async (req: Request, res: Response) => {
 
 export const deleteGroupMember = async (req: Request, res: Response) => {
 	const { groupMemberId } = req.params;
+	if (typeof groupMemberId !== 'string' || !mongoose.isValidObjectId(groupMemberId)) {
+		return res
+			.status(Status.BAD_REQUEST)
+			.json({ error: 'Valid groupMemberId is required' });
+	}
 	try {
-		const deletedMember = await GroupMember.findByIdAndDelete(groupMemberId);
+		const io = req.app.get('io');
+		const deletedMember = await GroupMember.findByIdAndDelete(String(groupMemberId));
+		if (deletedMember && io) {
+			io.in(deletedMember.userId.toString()).socketsLeave(
+				deletedMember.groupId.toString()
+			);
+		}
 		//Mandar notificación
 		return res.status(Status.SUCCESS).json({ deletedMember: deletedMember });
 	} catch (e) {
