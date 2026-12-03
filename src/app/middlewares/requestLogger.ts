@@ -3,10 +3,7 @@ import { logApiRequest } from '../../services/activityLogger.service';
 
 export const requestLogger = (req: Request, res: Response, next: NextFunction): void => {
 	const start = Date.now();
-	const forwardedFor = req.headers['x-forwarded-for'];
-	const clientIp = Array.isArray(forwardedFor)
-		? forwardedFor[0]
-		: forwardedFor || req.ip || req.socket?.remoteAddress || '127.0.0.1';
+	const clientIp = req.ip || req.socket?.remoteAddress || '127.0.0.1';
 
 	res.on('finish', () => {
 		const durationMs = Date.now() - start;

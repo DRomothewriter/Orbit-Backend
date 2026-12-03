@@ -71,8 +71,9 @@ export const getMessageById = async (req: Request, res: Response) => {
 
 export const createMessage = async (req: Request, res: Response) => {
 	const userId = req.user.id;
+	const authenticatedActor = String(req.user?.email || userId);
 	const incomingMessage = req.body.message ?? req.body ?? {};
-	const { type, text, username, eventData } = incomingMessage;
+	const { type, text, eventData } = incomingMessage;
 	const groupId =
 		req.params?.groupId || req.body?.message?.groupId || req.body?.groupId;
 	if (!groupId || typeof groupId !== 'string') {
@@ -85,7 +86,7 @@ export const createMessage = async (req: Request, res: Response) => {
 			text,
 			groupId,
 			userId,
-			username,
+			username: authenticatedActor,
 			...(eventData ? { eventData } : {}),
 		});
 		await newMessage.save();
@@ -109,7 +110,7 @@ export const createMessage = async (req: Request, res: Response) => {
 			})
 		).catch((err) => console.error('Error notifying group members:', err));
 
-		const msgActor = String(username || req.user?.email || userId);
+		const msgActor = authenticatedActor;
 		void logUserAction({
 			action: 'message_sent',
 			actor: msgActor,
@@ -129,7 +130,8 @@ export const createMessage = async (req: Request, res: Response) => {
 
 export const createImageMessage = async (req: Request, res: Response) => {
 	const userId = req.user.id;
-	const { username, text } = req.body;
+	const authenticatedActor = String(req.user?.email || userId);
+	const { text } = req.body;
 	const groupId = req.params?.groupId || req.body?.groupId || req.body?.message?.groupId;
 	const file = req.file as Express.MulterS3.File;
 	const io = req.app.get('io');
@@ -153,7 +155,7 @@ export const createImageMessage = async (req: Request, res: Response) => {
 			imageUrl,
 			groupId: safeGroupId,
 			userId,
-			username,
+			username: authenticatedActor,
 		});
 
 		await newMessage.save();
@@ -177,7 +179,7 @@ export const createImageMessage = async (req: Request, res: Response) => {
 			})
 		).catch((err) => console.error('Error notifying image message:', err));
 
-		const imgActor = String(username || req.user?.email || userId);
+		const imgActor = authenticatedActor;
 		void logUserAction({
 			action: 'image_sent',
 			actor: imgActor,
