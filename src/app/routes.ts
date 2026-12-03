@@ -7,6 +7,7 @@ import communityRoutes from './communities/community.routes';
 import messageRoutes from './messages/message.routes';
 import taskRoutes from './tasks/task.routes';
 import notificationRoutes from './notifications/notification.routes';
+import logsRoutes from './logs/logs.routes';
 
 const isTestEnv = () => process.env.NODE_ENV === 'test';
 
@@ -36,4 +37,5 @@ router.use('/communities', communityRoutes);
 router.use('/messages', messageRoutes);
 router.use('/tasks', taskRoutes);
 router.use('/notifications', notificationRoutes);
+router.use('/logs', logsRoutes);
 export default router;

@@ -14,6 +14,7 @@ import routes from './app/routes';
 import { setupSocket } from './socket';
 import cors from 'cors';
 import {mediasoupService} from './services/mediasoup.service';
+import { requestLogger } from './app/middlewares/requestLogger';
 import { globalErrorHandler, notFoundHandler } from './app/middlewares/errorHandler';
 
 
@@ -52,6 +53,7 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 app.use(cors(corsOptions));
+app.use(requestLogger);
 
 const server: http.Server = createServer(app);
 const io = new Server(server, {

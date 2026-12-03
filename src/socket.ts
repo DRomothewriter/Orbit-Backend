@@ -9,6 +9,7 @@ import { roomService } from './services/room.service';
 import { mediasoupService } from './services/mediasoup.service';
 import { webRtcTransportOptions } from './config/mediasoup.config';
 import { Peer } from './app/interfaces/call';
+import { logUserAction } from './services/activityLogger.service';
 
 export const connectedSockets: Array<{ socketId: string; userId?: string }> = [
 	//username, socketId, userId
@@ -160,8 +161,25 @@ export const setupSocket = (io: Server) => {
 			socket.join(`call-${roomId}`); // Prefijo para diferenciar de chat rooms
 
 			// Emitir a la sala de chat solo cuando la llamada inicia (primer peer)
+			const callActor = String(peerId || socket.data.userId || 'unknown');
+			const callTarget = String(group?.topic || group?.name || roomId);
 			if (room.peers.size === 1) {
 				socket.to(roomId).emit('call-starting', { group });
+				void logUserAction({
+					action: 'call_started',
+					actor: callActor,
+					target: callTarget,
+					message: `usuario "${callActor}" inició llamada en grupo "${callTarget}"`,
+					metadata: { roomId, userId: socket.data.userId },
+				});
+			} else {
+				void logUserAction({
+					action: 'call_joined',
+					actor: callActor,
+					target: callTarget,
+					message: `usuario "${callActor}" se unió a llamada en grupo "${callTarget}"`,
+					metadata: { roomId, userId: socket.data.userId },
+				});
 			}
 
 			const rtpCapabilities =
