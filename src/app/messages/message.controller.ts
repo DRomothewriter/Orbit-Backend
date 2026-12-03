@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import Message from './message.model';
 import Reaction from './reaction.model';
+import User from '../users/user.model';
 
 import { Request, Response } from 'express';
 import Status from '../interfaces/Status';
@@ -15,6 +16,21 @@ import {
 	resolveUploadedFileUrl,
 } from '../middlewares/s3';
 import { logUserAction } from '../../services/activityLogger.service';
+
+async function resolveSenderUsername(
+	userId: string,
+	fallbackEmail?: string
+): Promise<string> {
+	try {
+		const sender = await Promise.resolve(User.findById(userId, 'username'));
+		if (sender?.username) {
+			return String(sender.username);
+		}
+	} catch {
+		// Fall back to authenticated email/userId if lookup fails
+	}
+	return String(fallbackEmail || userId);
+}
 
 export const getGroupMessages = async (req: Request, res: Response) => {
 	const { groupId } = req.params;
@@ -81,12 +97,13 @@ export const createMessage = async (req: Request, res: Response) => {
 	}
 	const io = req.app.get('io');
 	try {
+		const senderUsername = await resolveSenderUsername(userId, req.user?.email);
 		const newMessage = new Message({
 			type,
 			text,
 			groupId,
 			userId,
-			username: authenticatedActor,
+			username: senderUsername,
 			...(eventData ? { eventData } : {}),
 		});
 		await newMessage.save();
@@ -148,6 +165,7 @@ export const createImageMessage = async (req: Request, res: Response) => {
 	const safeGroupId = String(groupId);
 
 	try {
+		const senderUsername = await resolveSenderUsername(userId, req.user?.email);
 		const imageUrl = resolveUploadedFileUrl(req, file);
 		const newMessage = new Message({
 			type: 'image',
@@ -155,7 +173,7 @@ export const createImageMessage = async (req: Request, res: Response) => {
 			imageUrl,
 			groupId: safeGroupId,
 			userId,
-			username: authenticatedActor,
+			username: senderUsername,
 		});
 
 		await newMessage.save();
