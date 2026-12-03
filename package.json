@@ -50,7 +50,7 @@
     "dotenv": "^18.0.10",
     "express": "^5.1.0",
     "express-rate-limit": "^8.7.5",
-    "geoip-lite": "^1.4.10",
+    "geoip-lite": "^2.0.3",
     "google-auth-library": "^11.3.4",
     "jsonwebtoken": "^9.0.2",
     "mediasoup": "^3.19.12",
