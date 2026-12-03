@@ -14,6 +14,7 @@ import {
 	resolveUploadedFileKey,
 	resolveUploadedFileUrl,
 } from '../middlewares/s3';
+import { logUserAction } from '../../services/activityLogger.service';
 
 export const getGroupMessages = async (req: Request, res: Response) => {
 	const { groupId } = req.params;
@@ -108,6 +109,15 @@ export const createMessage = async (req: Request, res: Response) => {
 			})
 		).catch((err) => console.error('Error notifying group members:', err));
 
+		const msgActor = String(username || req.user?.email || userId);
+		void logUserAction({
+			action: 'message_sent',
+			actor: msgActor,
+			target: String(groupId),
+			message: `usuario "${msgActor}" mandó mensaje en grupo "${groupId}"`,
+			metadata: { groupId: String(groupId), messageId: String(messageId) },
+		});
+
 		return res
 			.status(Status.CREATED)
 			.json({ newMessage: newMessage, messageId: messageId });
@@ -166,6 +176,15 @@ export const createImageMessage = async (req: Request, res: Response) => {
 				);
 			})
 		).catch((err) => console.error('Error notifying image message:', err));
+
+		const imgActor = String(username || req.user?.email || userId);
+		void logUserAction({
+			action: 'image_sent',
+			actor: imgActor,
+			target: safeGroupId,
+			message: `usuario "${imgActor}" mandó imagen en grupo "${safeGroupId}"`,
+			metadata: { groupId: safeGroupId, messageId: String(messageId) },
+		});
 
 		return res
 			.status(Status.CREATED)
