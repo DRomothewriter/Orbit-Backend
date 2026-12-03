@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { login, signup, verifyEmail, verifyEmailByLink, forgotPassword, resetPassword, resendVerificationCode, google } from './auth.controller';
+import { loginLimiter, signupLimiter, passwordResetLimiter } from '../middlewares/rateLimiters';
 
 const router = Router();
 
@@ -25,8 +26,10 @@ const router = Router();
  *         description: Sesión iniciada correctamente
  *       401:
  *         description: Credenciales inválidas
+ *       429:
+ *         description: Demasiados intentos de inicio de sesión
  */
-router.post('/login', login);
+router.post('/login', loginLimiter, login);
 
 /**
  * @swagger
@@ -52,8 +55,10 @@ router.post('/login', login);
  *         description: Usuario registrado correctamente
  *       409:
  *         description: El usuario ya existe
+ *       429:
+ *         description: Demasiados intentos de registro
  */
-router.post('/signup', signup);
+router.post('/signup', signupLimiter, signup);
 
 router.post('/google', google);
 
@@ -149,8 +154,10 @@ router.post('/resend-verification', resendVerificationCode);
  *     responses:
  *       200:
  *         description: Instrucciones enviadas por correo
+ *       429:
+ *         description: Demasiadas solicitudes de recuperación de contraseña
  */
-router.post('/forgot-password', forgotPassword);
+router.post('/forgot-password', passwordResetLimiter, forgotPassword);
 
 /**
  * @swagger
@@ -175,7 +182,9 @@ router.post('/forgot-password', forgotPassword);
  *         description: Contraseña actualizada exitosamente
  *       400:
  *         description: Token inválido o expirado
+ *       429:
+ *         description: Demasiados intentos de restablecimiento de contraseña
  */
-router.post('/reset-password', resetPassword);
+router.post('/reset-password', passwordResetLimiter, resetPassword);
 
 export default router;
