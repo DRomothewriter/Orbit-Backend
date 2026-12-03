@@ -14,6 +14,8 @@ import routes from './app/routes';
 import { setupSocket } from './socket';
 import cors from 'cors';
 import {mediasoupService} from './services/mediasoup.service';
+import { requestLogger } from './app/middlewares/requestLogger';
+import { globalErrorHandler, notFoundHandler } from './app/middlewares/errorHandler';
 
 
 const defaultAllowedOrigins = [
@@ -48,7 +50,10 @@ export const corsOptions: cors.CorsOptions = {
 };
 
 const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
 app.use(cors(corsOptions));
+app.use(requestLogger);
 
 const server: http.Server = createServer(app);
 const io = new Server(server, {
@@ -87,6 +92,9 @@ app.get('/swagger.json', (_req, res) => {
 	res.status(200).json(swaggerDocs);
 });
 app.use('/swagger', serve, setup(swaggerDocs));
+
+app.use(notFoundHandler);
+app.use(globalErrorHandler);
 
 setupSocket(io);
 

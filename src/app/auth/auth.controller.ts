@@ -1,4 +1,5 @@
 import User from '../users/user.model';
+import { logUserAction } from '../../services/activityLogger.service';
 import Status from '../interfaces/Status';
 import { Request, Response } from 'express';
 import bcrypt from 'bcrypt';
@@ -56,6 +57,13 @@ export const login = async (req: Request, res: Response) => {
 			process.env.JWT_SECRET,
 			{ expiresIn: '24h' }
 		);
+		const loginActor = String(user.username || user.email || user._id);
+		void logUserAction({
+			action: 'user_login',
+			actor: loginActor,
+			message: `usuario "${loginActor}" inició sesión`,
+			metadata: { userId: String(user._id) },
+		});
 		return res.status(Status.SUCCESS).json({ token: token, user: sanitizeUser(user) });
 	} catch (e) {
 		return res

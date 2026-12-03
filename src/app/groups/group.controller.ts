@@ -15,6 +15,7 @@ import { notifyUser } from '../notifications/notification.service';
 import { NotificationType } from '../notifications/notification.model';
 import { connectedSockets } from '../../socket';
 import { getRandomAstronomicalAvatar } from '../shared/defaultAvatars';
+import { logUserAction } from '../../services/activityLogger.service';
 
 const joinUserSocketsToGroup = (io: any, userId: string | number, groupId: string) => {
 	if (!io?.sockets?.sockets) return;
@@ -426,6 +427,15 @@ export const createGroup = async (req: Request, res: Response) => {
 				);
 			})
 		).catch((err) => console.error('Error notifying group members:', err));
+
+		const groupActor = String(req.user?.email || userId);
+		void logUserAction({
+			action: 'group_created',
+			actor: groupActor,
+			target: newGroup.topic,
+			message: `usuario "${groupActor}" creó grupo "${newGroup.topic}"`,
+			metadata: { groupId, isDirect: isDirectChat },
+		});
 
 		return res.status(Status.CREATED).json(createdGroupResponse);
 	} catch (e) {
