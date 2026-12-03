@@ -145,4 +145,43 @@ describe('Activity Logger (.txt + GeoIP + Loki + S3 + Download) (Mitigation 2)',
 		expect(authorized.headers['content-disposition']).toContain('orbit-activity-logs.txt');
 		expect(authorized.text).toContain('usuario "ana" creó grupo "General"');
 	});
+
+	it('logs HTTP error when Loki rejects a stream and handles S3 export and 503/500 states', async () => {
+		const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+		process.env.LOKI_PUSH_URL = 'http://localhost:3100/loki/api/v1/push';
+		process.env.LOKI_AUTH_HEADER = 'Bearer test-loki-token';
+		(global as any).fetch = jest.fn().mockResolvedValue({ ok: false, status: 429 });
+
+		const { logUserAction, exportActivityLogToS3 } = await import('../src/services/activityLogger.service');
+		await logUserAction({
+			action: 'user_login',
+			actor: 'ana',
+			message: 'usuario "ana" inició sesión',
+		});
+
+		expect(errorSpy).toHaveBeenCalledWith('Error pushing activity log to Loki: HTTP 429');
+		await expect(exportActivityLogToS3()).rejects.toThrow('LOG_S3_BUCKET is not configured');
+
+		delete process.env.LOG_EXPORT_TOKEN;
+		const { default: logsRouter } = await import('../src/app/logs/logs.routes');
+		const app = express();
+		app.use('/logs', logsRouter);
+
+		const unconfiguredDownload = await request(app).get('/logs/activity/download');
+		expect(unconfiguredDownload.status).toBe(503);
+
+		const unconfiguredExport = await request(app).post('/logs/activity/export-s3');
+		expect(unconfiguredExport.status).toBe(503);
+
+		process.env.LOG_EXPORT_TOKEN = 'super-secret-log-token';
+		const unauthorizedExport = await request(app).post('/logs/activity/export-s3');
+		expect(unauthorizedExport.status).toBe(401);
+
+		const failedExport = await request(app)
+			.post('/logs/activity/export-s3')
+			.set('X-Log-Token', 'super-secret-log-token');
+		expect(failedExport.status).toBe(500);
+
+		errorSpy.mockRestore();
+	});
 });

@@ -6,6 +6,7 @@ WORKDIR /app
 RUN apk add --no-cache python3 py3-pip make g++ linux-headers
 
 ENV CXXFLAGS="-include cstdint"
+ENV MEDIASOUP_SKIP_WORKER_PREBUILT_DOWNLOAD="true"
 
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts \

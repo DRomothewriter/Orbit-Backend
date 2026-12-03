@@ -79,4 +79,30 @@ describe('OWASP ZAP Application Error Disclosure Mitigation (CWE-550)', () => {
 
 		errorSpy.mockRestore();
 	});
+
+	it('preserves 413 Payload Too Large and 415 Unsupported Media Type without exposing details', async () => {
+		const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+		const { globalErrorHandler } = await import('../src/app/middlewares/errorHandler');
+
+		const testApp = express();
+		testApp.get('/too-large', (_req, _res, next) => {
+			next(Object.assign(new Error('request entity too large'), { status: 413, type: 'entity.too.large' }));
+		});
+		testApp.get('/bad-charset', (_req, _res, next) => {
+			next(Object.assign(new Error('unsupported charset'), { status: 415, type: 'charset.unsupported' }));
+		});
+		testApp.use(globalErrorHandler);
+
+		const res413 = await request(testApp).get('/too-large');
+		expect(res413.status).toBe(413);
+		expect(res413.body).toHaveProperty('error', 'Payload too large');
+		expect(res413.body).toHaveProperty('errorId');
+
+		const res415 = await request(testApp).get('/bad-charset');
+		expect(res415.status).toBe(415);
+		expect(res415.body).toHaveProperty('error', 'Unsupported media type or charset');
+		expect(res415.body).toHaveProperty('errorId');
+
+		errorSpy.mockRestore();
+	});
 });
