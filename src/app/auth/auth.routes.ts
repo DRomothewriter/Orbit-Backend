@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { login, signup, verifyEmail, verifyEmailByLink, forgotPassword, resetPassword, resendVerificationCode, google } from './auth.controller';
-import { loginLimiter, signupLimiter, passwordResetLimiter } from '../middlewares/rateLimiters';
+import { loginLimiter, signupLimiter, forgotPasswordLimiter, resetPasswordLimiter } from '../middlewares/rateLimiters';
 
 const router = Router();
 
@@ -157,7 +157,7 @@ router.post('/resend-verification', resendVerificationCode);
  *       429:
  *         description: Demasiadas solicitudes de recuperación de contraseña
  */
-router.post('/forgot-password', passwordResetLimiter, forgotPassword);
+router.post('/forgot-password', forgotPasswordLimiter, forgotPassword);
 
 /**
  * @swagger
@@ -185,6 +185,6 @@ router.post('/forgot-password', passwordResetLimiter, forgotPassword);
  *       429:
  *         description: Demasiados intentos de restablecimiento de contraseña
  */
-router.post('/reset-password', passwordResetLimiter, resetPassword);
+router.post('/reset-password', resetPasswordLimiter, resetPassword);
 
 export default router;

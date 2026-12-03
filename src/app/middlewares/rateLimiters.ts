@@ -30,13 +30,17 @@ export const signupLimiter = rateLimit({
 	},
 });
 
-export const passwordResetLimiter = rateLimit({
-	windowMs: parsePositiveInt(process.env.AUTH_PASSWORD_RESET_RATE_LIMIT_WINDOW_MS, 15 * 60 * 1000),
-	max: parsePositiveInt(process.env.AUTH_PASSWORD_RESET_RATE_LIMIT_MAX, 5),
-	standardHeaders: true,
-	legacyHeaders: false,
-	skip: shouldSkipRateLimit,
-	message: {
-		error: 'Too many password reset requests from this IP. Please try again later.',
-	},
-});
+const createPasswordResetLimiter = () =>
+	rateLimit({
+		windowMs: parsePositiveInt(process.env.AUTH_PASSWORD_RESET_RATE_LIMIT_WINDOW_MS, 15 * 60 * 1000),
+		max: parsePositiveInt(process.env.AUTH_PASSWORD_RESET_RATE_LIMIT_MAX, 5),
+		standardHeaders: true,
+		legacyHeaders: false,
+		skip: shouldSkipRateLimit,
+		message: {
+			error: 'Too many password reset requests from this IP. Please try again later.',
+		},
+	});
+
+export const forgotPasswordLimiter = createPasswordResetLimiter();
+export const resetPasswordLimiter = createPasswordResetLimiter();

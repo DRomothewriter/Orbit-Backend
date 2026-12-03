@@ -90,11 +90,11 @@ describe('Auth Endpoint Rate Limiting (Security Mitigation 1)', () => {
 		expect(blocked.body).toHaveProperty('error');
 	});
 
-	it('enforces strict rate limiting on POST /auth/forgot-password and POST /auth/reset-password', async () => {
+	it('enforces independent strict rate limiting on POST /auth/forgot-password and POST /auth/reset-password', async () => {
 		const { app } = await import('../src/index');
 		const ip = '198.51.100.30';
 
-		for (let i = 0; i < 3; i++) {
+		for (let i = 0; i < 5; i++) {
 			const res = await request(app)
 				.post('/auth/forgot-password')
 				.set('X-Forwarded-For', ip)
@@ -102,7 +102,16 @@ describe('Auth Endpoint Rate Limiting (Security Mitigation 1)', () => {
 			expect(res.status).toBe(200);
 		}
 
-		for (let i = 0; i < 2; i++) {
+		const blockedForgot = await request(app)
+			.post('/auth/forgot-password')
+			.set('X-Forwarded-For', ip)
+			.send({ email: 'alice@orbit.com' });
+
+		expect(blockedForgot.status).toBe(429);
+		expect(blockedForgot.body).toHaveProperty('error');
+
+		// /reset-password has its own independent 5-request budget
+		for (let i = 0; i < 5; i++) {
 			const res = await request(app)
 				.post('/auth/reset-password')
 				.set('X-Forwarded-For', ip)
@@ -117,13 +126,5 @@ describe('Auth Endpoint Rate Limiting (Security Mitigation 1)', () => {
 
 		expect(blockedReset.status).toBe(429);
 		expect(blockedReset.body).toHaveProperty('error');
-
-		const blockedForgot = await request(app)
-			.post('/auth/forgot-password')
-			.set('X-Forwarded-For', ip)
-			.send({ email: 'alice@orbit.com' });
-
-		expect(blockedForgot.status).toBe(429);
-		expect(blockedForgot.body).toHaveProperty('error');
 	});
 });
