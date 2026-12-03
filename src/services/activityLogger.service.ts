@@ -120,11 +120,14 @@ const pushToLoki = async (
 			headers.Authorization = process.env.LOKI_AUTH_HEADER;
 		}
 
-		await fetch(lokiUrl, {
+		const response = await fetch(lokiUrl, {
 			method: 'POST',
 			headers,
 			body,
 		});
+		if (!response.ok) {
+			console.error(`Error pushing activity log to Loki: HTTP ${response.status}`);
+		}
 	} catch (err) {
 		console.error('Error pushing activity log to Loki:', err);
 	}
