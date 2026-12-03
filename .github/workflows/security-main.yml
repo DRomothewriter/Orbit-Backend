@@ -317,6 +317,10 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies and build application
+        env:
+          # mediasoup@3.32.2 uses tar@7 stream extract API, which breaks with tar@^8.1.0 security override;
+          # compile worker locally instead of downloading prebuilt tarball (mirrors Dockerfile).
+          MEDIASOUP_SKIP_WORKER_PREBUILT_DOWNLOAD: 'true'
         run: |
           npm ci --ignore-scripts
           (cd node_modules/mediasoup && node npm-scripts.mjs postinstall)
