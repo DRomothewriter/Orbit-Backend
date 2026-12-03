@@ -8,6 +8,11 @@ interface HttpErrorLike extends Error {
 	body?: unknown;
 }
 
+const sanitizeLogField = (value: unknown): string =>
+	String(value ?? '')
+		.replace(/[\r\n\t]+/g, ' ')
+		.trim();
+
 const isJsonSyntaxError = (err: HttpErrorLike): boolean =>
 	err.type === 'entity.parse.failed' ||
 	(err instanceof SyntaxError && (err.status === 400 || err.statusCode === 400) && 'body' in err);
@@ -34,12 +39,11 @@ export const globalErrorHandler = (
 
 	console.error('[ErrorHandler]', {
 		errorId,
-		method: req.method,
-		path: req.originalUrl,
-		name: err?.name,
-		type: err?.type,
-		message: err?.message,
-		stack: err?.stack,
+		method: sanitizeLogField(req.method),
+		path: sanitizeLogField(req.originalUrl),
+		name: sanitizeLogField(err?.name),
+		type: sanitizeLogField(err?.type),
+		message: sanitizeLogField(err?.message),
 	});
 
 	if (isJsonSyntaxError(err)) {
