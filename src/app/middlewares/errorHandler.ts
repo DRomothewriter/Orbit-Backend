@@ -60,6 +60,13 @@ export const globalErrorHandler = (
 		});
 	}
 
+	if (err?.type === 'charset.unsupported' || err?.status === 415 || err?.statusCode === 415) {
+		return res.status(415).json({
+			error: 'Unsupported media type or charset',
+			errorId,
+		});
+	}
+
 	return res.status(500).json({
 		error: 'Internal server error',
 		errorId,
