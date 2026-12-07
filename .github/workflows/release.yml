@@ -132,7 +132,7 @@ jobs:
 
       - name: Grype pre-signing vulnerability gate (HIGH/CRITICAL)
         id: grype-release
-        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           image: ${{ steps.image-ref.outputs.image_ref }}@${{ steps.build-push.outputs.digest }}
           fail-build: true
