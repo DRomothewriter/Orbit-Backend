@@ -230,7 +230,7 @@ jobs:
 
       - name: Scan image with Grype (HIGH/CRITICAL gate, SARIF)
         id: grype-sarif
-        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           image: orbit-backend:ci-scan
           fail-build: true
@@ -241,7 +241,7 @@ jobs:
       - name: Export Grype JSON report
         id: grype-json
         if: always() && steps.build-image.outcome == 'success'
-        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           image: orbit-backend:ci-scan
           fail-build: true
